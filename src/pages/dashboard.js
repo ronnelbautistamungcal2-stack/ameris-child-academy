@@ -26,6 +26,11 @@ export default function Dashboard() {
 
   const role = session?.user?.role;
   const name = session?.user?.name || session?.user?.email || "Welcome";
+  // Roles sent on to their own dashboard below: load nothing here first. The
+  // children list refuses staff roles, so production logged a 403 each time
+  // support staff signed in (2026-11-29).
+  const leaving =
+    ["GLOBAL_ADMIN", "ADMIN", "TEACHER", "COACH"].includes(role) || isStaffPortalRole(role);
 
   const [centers, setCenters] = useState([]);
   const [centerId, setCenterId] = useState("");
@@ -60,7 +65,7 @@ export default function Dashboard() {
   }, [status, session?.user?.role, router]);
 
   useEffect(() => {
-    if (status !== "authenticated") return;
+    if (status !== "authenticated" || leaving) return;
 
     (async () => {
       setLoading(true);
@@ -96,11 +101,11 @@ export default function Dashboard() {
         setLoading(false);
       }
     })();
-  }, [status, role, router.query.centerId]);
+  }, [status, role, leaving, router.query.centerId]);
 
   useEffect(() => {
     if (status !== "authenticated") return;
-    if (role === "PARENT") return;
+    if (role === "PARENT" || leaving) return;
     if (!centerId) {
       setChildren([]);
       setChildId("");
@@ -127,7 +132,7 @@ export default function Dashboard() {
         setLoading(false);
       }
     })();
-  }, [status, role, centerId, router.query.childId]);
+  }, [status, role, leaving, centerId, router.query.childId]);
 
   useEffect(() => {
     if (status !== "authenticated") return;

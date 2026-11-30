@@ -1,5 +1,6 @@
 import { NAVY } from "@/components/reports/reportUi";
 import Skeleton from "@/components/ui/Skeleton";
+import CoachTeamNote from "@/components/staff/CoachTeamNote";
 import useSyncedCenterId from "@/hooks/useSyncedCenterId";
 import { apiJson } from "@/lib/api";
 import { roleLabel } from "@/lib/roles";
@@ -117,6 +118,7 @@ export default function EvaluationsWorkspace({ Layout, layoutProps = {} }) {
             + Create Evaluation
           </button>
         </div>
+        <CoachTeamNote />
 
         <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-900">
           <div className="flex flex-wrap items-end gap-3">

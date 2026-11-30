@@ -32,10 +32,13 @@ test.describe("Staff performance and evaluations (Phase 6c) @api", () => {
     });
     const res = await apiPost(request, "/api/v1/users", { email: `alice6c-${Date.now()}@example.com`, name: "Alice Sixc", middleInitial: "S", password, roles: ["KITCHEN_STAFF"], centerId: center.id }, admin);
     alice = await res.json();
+    // A coach sees only their Coaching Team (client sheet 10-29 (13), row 6).
+    await prisma.coachTeamMember.create({ data: { coachId: coach.id, staffId: alice.id } });
   });
 
   test.afterAll(async ({ request }) => {
     const admin = await loginAsAdmin(request);
+    if (alice?.id) await prisma.coachTeamMember.deleteMany({ where: { staffId: alice.id } });
     if (alice?.id) await apiDelete(request, `/api/v1/users/${alice.id}`, admin);
     for (const c of [center, other]) if (c?.id) await apiDelete(request, `/api/v1/centers/${c.id}`, admin);
     await prisma.$disconnect();

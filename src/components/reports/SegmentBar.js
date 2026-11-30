@@ -20,7 +20,9 @@ export default function SegmentBar({ title, segments, selected, onSelect }) {
               title={`${s.label}: ${s.count}`}
               aria-label={`${title} ${s.label}: ${s.count}`}
               aria-pressed={selected === s.key}
-              className={`${s.color} transition hover:brightness-105 ${selected === s.key ? "ring-4 ring-inset ring-blue-600" : ""}`}
+              // print-keep: the report's print hides buttons, and these are the
+              // colored bars (client sheet 10-29 (13), row 7).
+              className={`print-keep ${s.color} transition hover:brightness-105 ${selected === s.key ? "ring-4 ring-inset ring-blue-600" : ""}`}
               style={{ width: `${(s.count * 100) / total}%` }}
             />
           ) : null,
@@ -34,7 +36,7 @@ export default function SegmentBar({ title, segments, selected, onSelect }) {
             type="button"
             disabled={!s.count}
             onClick={() => onSelect(s.key)}
-            className="flex-1 text-center leading-tight disabled:cursor-default"
+            className="print-keep flex-1 text-center leading-tight disabled:cursor-default"
           >
             <div className={`text-base font-bold ${s.text}`}>{total ? Math.round((s.count * 100) / total) : 0}%</div>
             <div className="text-xs text-gray-600 dark:text-gray-400">{s.label}</div>

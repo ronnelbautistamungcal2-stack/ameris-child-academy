@@ -212,10 +212,15 @@ export default function PricingCard({ detail, preview = null, embedded = false }
         <h3 className={embedded ? "text-base font-extrabold text-gray-900 dark:text-gray-100" : "text-lg font-extrabold text-gray-900 dark:text-gray-100"}>{embedded ? "Price" : "Pricing"}</h3>
         {preview ? <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">Not saved yet</span> : null}
       </div>
-      {!detail.pricingSelection && !preview ? (
+      {!detail.pricingSelection && !preview && !detail.quoteEstimate ? (
         <p className="text-sm text-gray-500">Set the number of children and the other choices on Edit Subscription to see the price.</p>
       ) : (
         <>
+          {!preview && detail.quoteEstimate ? (
+            <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              Estimated for the {detail.quoteEstimate.children} {detail.quoteEstimate.children === 1 ? "child" : "children"} enrolled now, billed monthly. Save the choices on Edit Subscription to set the price.
+            </p>
+          ) : null}
           <Lines q={q} />
           {q?.pricingSet ? (
             <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">

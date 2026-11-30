@@ -23,6 +23,7 @@ test.describe("Staff management (Phase 6b) @api", () => {
   let bob; // teacher, quits
   let hr;
   let coach;
+  let teamRows = [];
   let teacher;
 
   test.beforeAll(async ({ request }) => {
@@ -46,6 +47,8 @@ test.describe("Staff management (Phase 6b) @api", () => {
     bob = await make("Bob");
     roomA = await (await apiPost(request, "/api/v1/classes", { centerId: center.id, name: "QA Room A" }, admin)).json();
     await prisma.teacherClass.create({ data: { teacherId: alice.id, classId: roomA.id } });
+    // A coach sees only their Coaching Team (client sheet 10-29 (13), row 6).
+    teamRows = await Promise.all([alice, bob].map((staff) => prisma.coachTeamMember.create({ data: { coachId: coach.id, staffId: staff.id } })));
 
     // Alice worked 8h and 7.5h, Bob 4h in the current fortnight.
     const at = (k, h, m) => new Date(`${k}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00`);
@@ -59,6 +62,7 @@ test.describe("Staff management (Phase 6b) @api", () => {
   });
 
   test.afterAll(async ({ request }) => {
+    await prisma.coachTeamMember.deleteMany({ where: { id: { in: teamRows.map((r) => r.id) } } });
     if (center) {
       await prisma.teacherClass.deleteMany({ where: { classRoom: { centerId: center.id } } });
       const admin = await loginAsAdmin(request);

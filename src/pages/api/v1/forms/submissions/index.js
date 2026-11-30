@@ -1,6 +1,6 @@
 import { getSession, hasAccessToCenter } from "@/lib/auth";
 import prisma from "@/lib/prisma";
-import { isChildLinkedToParent } from "@/lib/child-parent-links";
+import { buildParentLinkedChildWhere, getLinkedParentIds, isChildLinkedToParent, linkedParentAccountsInclude } from "@/lib/child-parent-links";
 import { buildCertification } from "@/lib/formCertification";
 import { accountOwnedWhere, ownsAccountDocument } from "@/lib/subscriberAccounts";
 
@@ -13,8 +13,22 @@ export default async function handler(req, res) {
   if (req.method === "GET") {
     // Admins see every submission to their account's templates; everyone
     // else their own.
-    const where =
+    let where =
       user.role === "ADMIN" ? { template: await accountOwnedWhere(user.id) } : { submittedById: user.id };
+    if (user.role === "PARENT") {
+      // A parent sees their family's forms too: the other parent's upload for
+      // their child, or for the whole family, counts as done (client sheet
+      // 10-29 (13), row 11: "still says not started" on the parent side).
+      const kids = await prisma.child.findMany({ where: buildParentLinkedChildWhere(user.id), include: linkedParentAccountsInclude });
+      const familyParents = [...new Set([user.id, ...kids.flatMap((k) => getLinkedParentIds(k))])];
+      where = {
+        OR: [
+          { submittedById: user.id },
+          ...(kids.length ? [{ childId: { in: kids.map((k) => k.id) } }] : []),
+          { childId: null, submittedById: { in: familyParents } },
+        ],
+      };
+    }
 
     const subs = await prisma.formSubmission.findMany({
       where,

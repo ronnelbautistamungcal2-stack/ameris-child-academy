@@ -29,12 +29,19 @@ async function loadDetail(id) {
   const options = await ageGroupOptions();
   const ageGroupNames = options.filter((o) => account.curriculumAgeGroups.includes(o.id)).map((o) => o.name);
   const childCount = account.centers.reduce((sum, c) => sum + c._count.children, 0);
+  // The price from the account's pricing choices and the pricing set in effect (step G).
+  // No choices saved yet (accounts from before pricing): an estimate from the
+  // children enrolled now, billed monthly, so the section still shows how the
+  // price is worked out and its total (client sheet 10-29 (13), row 15).
+  const saved = await accountQuote(account);
+  const estimateChildren = childCount || account.maxChildren || 1;
+  const estimate = saved ? null : await accountQuote({ ...account, pricingSelection: { children: estimateChildren, billingCycle: "MONTHLY" } });
   return {
     ...account,
     childCount,
     ageGroupNames,
-    // The price from the account's pricing choices and the pricing set in effect (step G).
-    quote: await accountQuote(account),
+    quote: saved || estimate,
+    quoteEstimate: estimate ? { children: estimateChildren } : null,
     centers: account.centers.map(({ _count, ...c }) => ({ ...c, childCount: _count.children })),
   };
 }

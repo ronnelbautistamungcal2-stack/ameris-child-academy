@@ -79,7 +79,10 @@ export default function StudentPerformance({ childId, header = null, familyView 
   const [logDate, setLogDate] = useState("");
   // The lesson opened from an active goal (client sheet 10-29 (11), row 49).
   const [goalLesson, setGoalLesson] = useState(null);
-  async function openGoalLesson(lessonId) {
+  async function openGoalLesson(lessonId, title) {
+    // No lesson set on the step: say where to set it rather than doing
+    // nothing (client sheet 10-29 (13), row 18).
+    if (!lessonId) return setGoalLesson({ id: null, title, missing: true });
     setGoalLesson({ id: lessonId });
     try {
       setGoalLesson({ id: lessonId, lesson: await apiJson(`/api/v1/lessons/${encodeURIComponent(lessonId)}`) });
@@ -166,8 +169,8 @@ export default function StudentPerformance({ childId, header = null, familyView 
             <ul className="divide-y divide-gray-100 dark:divide-gray-800">
               {data.activeGoals.map((g) => (
                 <li key={g.id} className="py-2 text-[17px] text-blue-800 dark:text-blue-200">
-                  {g.lessonId && !familyView ? (
-                    <button type="button" onClick={() => openGoalLesson(g.lessonId)} className="print-keep text-left underline decoration-dotted underline-offset-4 hover:text-blue-600" title="Open the lesson for this goal">
+                  {!familyView ? (
+                    <button type="button" onClick={() => openGoalLesson(g.lessonId, g.title)} className="print-keep text-left underline decoration-dotted underline-offset-4 hover:text-blue-600" title="Open the lesson for this goal">
                       {g.title}
                     </button>
                   ) : (
@@ -288,7 +291,17 @@ export default function StudentPerformance({ childId, header = null, familyView 
       {goalLesson ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setGoalLesson(null)} role="dialog" aria-modal="true" aria-label="Lesson">
           <div className="max-h-[85vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white p-5 shadow-xl dark:bg-gray-900" onClick={(e) => e.stopPropagation()}>
-            {goalLesson.error ? (
+            {goalLesson.missing ? (
+              <div className="space-y-3">
+                <h2 className={`text-xl font-black ${NAVY}`}>{goalLesson.title}</h2>
+                <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  No lesson is tied to this step yet. Whoever manages the Steps of Progression Bank can open this step there and choose its &ldquo;Related Lesson&rdquo;.
+                </p>
+                <div className="text-right">
+                  <button type="button" onClick={() => setGoalLesson(null)} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold dark:border-gray-600">Close</button>
+                </div>
+              </div>
+            ) : goalLesson.error ? (
               <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{goalLesson.error}</div>
             ) : goalLesson.lesson ? (
               <LessonDetailView lesson={goalLesson.lesson} onClose={() => setGoalLesson(null)} />

@@ -3,13 +3,13 @@
 
 /**
  * The user ids a coach may see on staff pages: their team plus themselves.
- * null means no limit: not signed in as a coach, or a coach with no team
- * assigned yet (they keep seeing the whole center rather than an empty page).
+ * null means no limit (not signed in as a coach). A coach with no team yet
+ * sees only themselves: seeing the whole center read as "not fixed"
+ * (client sheet 10-29 (13), row 6).
  */
 export async function coachTeamUserIds(prisma, session) {
   if (String(session?.user?.role || "").toUpperCase() !== "COACH") return null;
   const rows = await prisma.coachTeamMember.findMany({ where: { coachId: session.user.id }, select: { staffId: true } });
-  if (!rows.length) return null;
   return new Set([session.user.id, ...rows.map((r) => r.staffId)]);
 }
 

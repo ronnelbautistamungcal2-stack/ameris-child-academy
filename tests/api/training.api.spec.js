@@ -16,6 +16,7 @@ test.describe("Staff training (Phase 6c) @api", () => {
   let kim;
   let kimCookies;
   let coach;
+  let teamRows = [];
   let pathwayId;
   let readingId;
   let observedId;
@@ -28,9 +29,12 @@ test.describe("Staff training (Phase 6c) @api", () => {
     const email = `kim6c-${Date.now()}@example.com`;
     kim = await (await apiPost(request, "/api/v1/users", { email, name: "Kim Training", middleInitial: "T", password, roles: ["KITCHEN_STAFF"], centerId: center.id }, admin)).json();
     kimCookies = await getAuthCookie(request, email, password);
+    // A coach sees only their Coaching Team (client sheet 10-29 (13), row 6).
+    teamRows = await Promise.all([kim].map((staff) => prisma.coachTeamMember.create({ data: { coachId: coach.id, staffId: staff.id } })));
   });
 
   test.afterAll(async ({ request }) => {
+    await prisma.coachTeamMember.deleteMany({ where: { id: { in: teamRows.map((r) => r.id) } } });
     const admin = await loginAsAdmin(request);
     if (kim?.id) await apiDelete(request, `/api/v1/users/${kim.id}`, admin);
     if (center?.id) await apiDelete(request, `/api/v1/centers/${center.id}`, admin);

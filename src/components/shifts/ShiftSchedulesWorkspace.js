@@ -1,5 +1,6 @@
 import { NAVY } from "@/components/reports/reportUi";
 import Skeleton from "@/components/ui/Skeleton";
+import CoachTeamNote from "@/components/staff/CoachTeamNote";
 import useSyncedCenterId from "@/hooks/useSyncedCenterId";
 import { apiJson } from "@/lib/api";
 import { shiftDayKey, todayKey } from "@/lib/checklistTime";
@@ -195,6 +196,7 @@ export default function ShiftSchedulesWorkspace({ Layout, layoutProps = {} }) {
             ))}
           </select>
         </div>
+        <CoachTeamNote />
 
         <div className="space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-900">
           <div className="flex flex-wrap items-center justify-between gap-2">

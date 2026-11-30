@@ -5,6 +5,9 @@ import { buildParentLinkedChildWhere } from "@/lib/child-parent-links";
 import { isAccommodationThread } from "@/lib/messageWorkflows";
 
 export const MESSAGE_AUDIENCE_OPTIONS = [
+  // Everyone the sender can reach: staff, admins and parents (client sheet
+  // 10-29 (13), row 9: "all parents, or all teachers, or all users").
+  { key: "ALL_USERS", label: "All Users", description: "Every staff member, admin and parent" },
   {
     key: "ALL_STAFF",
     label: "All Staff",
@@ -83,8 +86,9 @@ function buildRoleMembershipWhere(roles, centerIds = []) {
 }
 
 export function canUseMessageAudiences(user) {
-  const roles = userRoles(user);
-  return !roles.includes("PARENT");
+  // The role signed in as, not every role held: an admin who is also a
+  // parent never got the group list (client sheet 10-29 (13), row 9).
+  return Boolean(user) && String(user.role || "").toUpperCase() !== "PARENT";
 }
 
 export function getMessageAudienceOption(key) {
@@ -226,6 +230,16 @@ export async function resolveMessageAudienceUsers({
   }
 
   switch (option.key) {
+    case "ALL_USERS": {
+      // Staff in their staff role first, then admins, then parents; one entry each.
+      const lists = await Promise.all(
+        ["ALL_STAFF", "ALL_ADMINS", "ALL_PARENTS"].map((key) =>
+          resolveMessageAudienceUsers({ prismaClient, user, audienceKey: key, centerId, threadType }),
+        ),
+      );
+      const seen = new Set();
+      return lists.flat().filter((u) => !seen.has(u.id) && seen.add(u.id));
+    }
     case "ALL_STAFF":
       return resolveUsersForRoles(
         prismaClient,

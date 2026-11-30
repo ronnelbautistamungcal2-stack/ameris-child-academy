@@ -388,7 +388,8 @@ export default function DevelopmentalAssessment() {
                           </td>
                           <td className="px-3 py-2 text-gray-700 dark:text-gray-300">{row.step.question || "—"}</td>
                           <td className="px-3 py-2">
-                            <div className="flex gap-1.5" role="radiogroup" aria-label={`Level for ${row.step.title}`}>
+                            {/* Same 4 columns as the criteria under them (client sheet 10-29 (13), row 4). */}
+                            <div className="grid min-w-[22rem] grid-cols-4 gap-1.5" role="radiogroup" aria-label={`Level for ${row.step.title}`}>
                               {SOP_LEVELS.map((l) => {
                                 const on = levelOf(row.step) === l.value;
                                 return (
@@ -399,7 +400,7 @@ export default function DevelopmentalAssessment() {
                                     aria-checked={on}
                                     title={l.hint}
                                     onClick={() => setLevel(row.step, l.value)}
-                                    className={`whitespace-nowrap rounded-md border px-2.5 py-1.5 text-xs font-semibold ${on ? LEVEL_ON[l.value] : "border-gray-300 bg-white text-[#0b2a5b] hover:bg-blue-50 dark:border-gray-600 dark:bg-gray-800 dark:text-blue-100"}`}
+                                    className={`w-full whitespace-nowrap rounded-md border px-1.5 py-1.5 text-xs font-semibold ${on ? LEVEL_ON[l.value] : "border-gray-300 bg-white text-[#0b2a5b] hover:bg-blue-50 dark:border-gray-600 dark:bg-gray-800 dark:text-blue-100"}`}
                                   >
                                     {l.label}
                                   </button>
@@ -440,7 +441,7 @@ export function LevelCriteria({ criteria }) {
   const c = criteria || {};
   if (!c.exposure && !c.competency && !c.mastery) return null;
   return (
-    <div className="mt-1 grid grid-cols-4 gap-1.5 text-center text-[10px] leading-snug text-gray-600 dark:text-gray-300">
+    <div className="mt-1 grid min-w-[22rem] grid-cols-4 gap-1.5 text-center text-[10px] leading-snug text-gray-600 dark:text-gray-300">
       <div />
       <div>{c.exposure}</div>
       <div>{c.competency}</div>

@@ -1104,7 +1104,7 @@ function buildRow(template, submission, now) {
     status = "ACTION_REQUIRED";
   } else if (
     submission.expiresAt &&
-    new Date(submission.expiresAt).getTime() <= now + RENEWAL_WINDOW_DAYS * DAY
+    new Date(submission.expiresAt).getTime() <= now + renewalWindowDays(template) * DAY
   ) {
     status = "ACTION_REQUIRED";
   } else if (submission.status === "APPROVED") {
@@ -1123,6 +1123,16 @@ function buildRow(template, submission, now) {
 }
 
 /* ─────────────────────────── school year ─────────────────────────── */
+
+/**
+ * How long before it expires a form is due again: 30 days, or a quarter of a
+ * shorter renewal period. A monthly form was due again the moment it was
+ * uploaded (client sheet 10-29 (13), row 11).
+ */
+function renewalWindowDays(template) {
+  const period = Number(template?.renewalPeriodDays) || 0;
+  return period > 0 ? Math.min(RENEWAL_WINDOW_DAYS, Math.max(1, Math.floor(period / 4))) : RENEWAL_WINDOW_DAYS;
+}
 
 function currentSchoolYearStart(now = new Date()) {
   // The academy's year runs August through July.

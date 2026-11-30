@@ -23,6 +23,7 @@ test.describe("Checklist Manager, checklists and review @api", () => {
   let teacher;
   let kitchen;
   let coach;
+  let teamRows = [];
 
   test.beforeAll(async () => {
     [teacher, kitchen, coach] = await Promise.all(
@@ -57,9 +58,12 @@ test.describe("Checklist Manager, checklists and review @api", () => {
     });
     room = await prisma.classRoom.create({ data: { centerId: center.id, name: "QA Toddlers" } });
     await prisma.teacherClass.create({ data: { teacherId: teacher.id, classId: room.id } });
+    // A coach sees only their Coaching Team (client sheet 10-29 (13), row 6).
+    teamRows = await Promise.all([teacher, kitchen].map((staff) => prisma.coachTeamMember.create({ data: { coachId: coach.id, staffId: staff.id } })));
   });
 
   test.afterAll(async ({ request }) => {
+    await prisma.coachTeamMember.deleteMany({ where: { id: { in: teamRows.map((r) => r.id) } } });
     if (center) {
       if (room?.id) await prisma.teacherClass.deleteMany({ where: { classId: room.id } });
       const res = await apiDelete(request, `/api/v1/centers/${center.id}`, await loginAsAdmin(request));

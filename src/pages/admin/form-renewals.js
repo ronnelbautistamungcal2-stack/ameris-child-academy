@@ -290,6 +290,23 @@ function AddFormDialog({ centerId, onClose, onSaved }) {
   const [picked, setPicked] = useState([]);
   const [query, setQuery] = useState("");
   const [kids, setKids] = useState(null);
+  // The form itself comes from the Form Library (client sheet 10-29 (13),
+  // row 10); uploading a new file is still there for one that isn't in it.
+  const [source, setSource] = useState("LIBRARY");
+  const [library, setLibrary] = useState(null);
+  const [libraryId, setLibraryId] = useState("");
+  useEffect(() => {
+    apiJson("/api/v1/forms/templates")
+      .then((rows) =>
+        setLibrary(
+          (Array.isArray(rows) ? rows : [])
+            .filter((t) => t.targetRole === "PARENT" && (!t.centerId || !centerId || t.centerId === centerId))
+            .sort((a, b) => (a.title || "").localeCompare(b.title || "")),
+        ),
+      )
+      .catch(() => setLibrary([]));
+  }, [centerId]);
+  const libraryForm = (library || []).find((t) => t.id === libraryId) || null;
   useEffect(() => {
     apiJson(`/api/v1/children${centerId ? `?centerId=${encodeURIComponent(centerId)}` : ""}`)
       .then((rows) => setKids(Array.isArray(rows) ? rows : []))
@@ -334,21 +351,33 @@ function AddFormDialog({ centerId, onClose, onSaved }) {
   }
 
   async function save() {
-    const title = form.type === "OTHER" ? form.otherType.trim() : form.type;
+    const fromLibrary = source === "LIBRARY";
+    const title = fromLibrary ? libraryForm?.title : form.type === "OTHER" ? form.otherType.trim() : form.type;
+    if (fromLibrary && !libraryForm) return setError("Choose a form from the library.");
     if (!title) return setError("Select a form type.");
     if (!form.days) return setError("Select how often it expires.");
-    if (!form.attachment) return setError("Upload the form.");
+    if (!fromLibrary && !form.attachment) return setError("Upload the form.");
     if (sendTo !== "ALL" && !picked.length) return setError(sendTo === "PARENTS" ? "Choose at least one parent." : "Choose at least one child.");
     setSaving(true);
     setError("");
     try {
+      const recipients = sendTo === "PARENTS" ? { parentIds: picked } : sendTo === "CHILDREN" ? { childIds: picked } : null;
+      if (fromLibrary) {
+        // The library form itself starts renewing; no second copy of it.
+        await apiJson(`/api/v1/forms/templates/${libraryForm.id}`, {
+          method: "PUT",
+          body: JSON.stringify({ assignmentType: forWhom, recipients, active: true, requiresRenewal: true, renewalPeriodDays: Number(form.days) }),
+        });
+        await onSaved();
+        return;
+      }
       await apiJson("/api/v1/forms/templates", {
         method: "POST",
         body: JSON.stringify({
           title,
           targetRole: "PARENT",
           assignmentType: forWhom,
-          recipients: sendTo === "PARENTS" ? { parentIds: picked } : sendTo === "CHILDREN" ? { childIds: picked } : null,
+          recipients,
           active: true,
           requiresRenewal: true,
           renewalPeriodDays: Number(form.days),
@@ -380,15 +409,35 @@ function AddFormDialog({ centerId, onClose, onSaved }) {
     >
       <div className="space-y-4">
         {error ? <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div> : null}
-        <label className={label}>
-          Form Type <span className="text-red-500">*</span>
-          <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className={`${control} mt-1`}>
-            <option value="">Select a form type</option>
-            {FORM_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-            <option value="OTHER">Other…</option>
-          </select>
-        </label>
-        {form.type === "OTHER" ? (
+        {source === "LIBRARY" ? (
+          <div>
+            <label className={label}>
+              Form <span className="text-red-500">*</span>
+              <select value={libraryId} onChange={(e) => setLibraryId(e.target.value)} className={`${control} mt-1`} aria-label="Form from the library">
+                <option value="">{library === null ? "Loading the Form Library..." : library.length ? "Choose a form from the Form Library" : "No parent forms in the Form Library yet"}</option>
+                {(library || []).map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.title}{t.requiresRenewal ? " (already renewing)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {libraryForm?.attachmentName ? <p className="mt-1 text-xs text-gray-500">File: {libraryForm.attachmentName}</p> : null}
+            <button type="button" onClick={() => setSource("UPLOAD")} className="mt-1 text-xs font-semibold text-blue-700 underline dark:text-blue-300">
+              Not in the library? Upload a new form instead
+            </button>
+          </div>
+        ) : (
+          <label className={label}>
+            Form Type <span className="text-red-500">*</span>
+            <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className={`${control} mt-1`}>
+              <option value="">Select a form type</option>
+              {FORM_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+              <option value="OTHER">Other…</option>
+            </select>
+          </label>
+        )}
+        {source === "UPLOAD" && form.type === "OTHER" ? (
           <label className={label}>Form name<input value={form.otherType} onChange={(e) => setForm({ ...form, otherType: e.target.value })} className={`${control} mt-1`} /></label>
         ) : null}
         <label className={label}>
@@ -457,6 +506,7 @@ function AddFormDialog({ centerId, onClose, onSaved }) {
             </div>
           ) : null}
         </fieldset>
+        {source === "UPLOAD" ? (
         <div>
           <div className={label}>Upload Attachment <span className="text-red-500">*</span></div>
           <label
@@ -473,7 +523,11 @@ function AddFormDialog({ centerId, onClose, onSaved }) {
             <span className="text-xs text-gray-500">Accepted formats: PDF, DOC, DOCX, JPG, PNG (Max 10 MB)</span>
             <input type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
           </label>
+          <button type="button" onClick={() => setSource("LIBRARY")} className="mt-1 text-xs font-semibold text-blue-700 underline dark:text-blue-300">
+            Choose from the Form Library instead
+          </button>
         </div>
+        ) : null}
         <p className="text-xs text-gray-500">
           {sendTo === "ALL"
             ? `The form appears on every family's Forms & Renewals page${centerId ? " at this center" : ""}.`

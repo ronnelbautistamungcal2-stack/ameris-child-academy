@@ -43,7 +43,7 @@ export default function AdminCharacterGuide() {
         {global ? <CurriculumTabs active="characterGuide" /> : null}
         <h1 className={`text-4xl font-black ${BLUE}`}>{global ? "Global Character Guide" : "Character Guide"}</h1>
         {global ? (
-          <p className={`text-sm ${BLUE}`}>Centers import this guide with Import Ameris Character Guide on their Character Guide page, and Import again to bring in your changes.</p>
+          <p className={`text-sm ${BLUE}`}>Centers copy this guide with Copy from Ameris Solutions on their Character Guide page, and copy again to bring in your changes.</p>
         ) : null}
         {global ? (
           <FillFromAmeris
@@ -131,7 +131,20 @@ function FillFromAmeris({ onFilled }) {
   if (message) {
     return <div className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-800 dark:bg-green-900/20 dark:text-green-200">{message}</div>;
   }
-  if (!status?.canFill) return null;
+  if (!status) return null;
+  // Always visible (client sheet 10-29 (15)): with nothing new it says so
+  // instead of disappearing, so the button is never "missing".
+  if (!status.canFill) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-800/60 dark:text-gray-300">
+        <div>
+          <div className="font-bold">Copy from Ameris Academy</div>
+          <div>{status.reason || "Nothing new to copy"}.</div>
+        </div>
+        <button type="button" disabled className="rounded-lg bg-blue-800 px-4 py-2 font-bold text-white opacity-50">Copy from Ameris Academy</button>
+      </div>
+    );
+  }
   const news = [status.missing ? plural(status.missing, "behavior") + " not here yet" : "", status.updated ? plural(status.updated, "behavior") + " changed there since" : ""].filter(Boolean).join(" and ");
   return (
     <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-100">
@@ -191,12 +204,12 @@ function ImportAmerisGuide({ onImported }) {
         result.behaviorsUpdated ? plural(result.behaviorsUpdated, "updated behavior") : "",
         result.categoriesAdded ? plural(result.categoriesAdded, "category", "categories") : "",
       ].filter(Boolean);
-      setMessage(`Imported ${parts.join(", ") || "nothing new"}. They're yours now: edit them like any other behavior.`);
+      setMessage(`Copied ${parts.join(", ") || "nothing new"} from Ameris Solutions. They're yours now: edit them like any other behavior.`);
       setConfirming(false);
       load();
       await onImported();
     } catch (e) {
-      setError(e.message || "Could not import the guide");
+      setError(e.message || "Could not copy the guide");
     } finally {
       setSaving(false);
     }
@@ -205,9 +218,25 @@ function ImportAmerisGuide({ onImported }) {
   if (message) {
     return <div className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-800 dark:bg-green-900/20 dark:text-green-200">{message}</div>;
   }
-  if (!status || !status.ameris.behaviors) return null;
+  if (!status) return null;
+  // Always visible and named "Copy from Ameris Solutions" (client sheet
+  // 10-29 (15)): when there is nothing to copy it says why.
+  if (!status.ameris.behaviors || (!status.canImport && status.missing + status.updated === 0)) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-800/60 dark:text-gray-300">
+        <div>
+          <div className="font-bold">Copy from Ameris Solutions</div>
+          <div>
+            {status.ameris.behaviors
+              ? "Your Character Guide already has every behavior and update from the Ameris Solutions Character Guide."
+              : "The Ameris Solutions Character Guide has no behaviors yet, so there is nothing to copy."}
+          </div>
+        </div>
+        <button type="button" disabled className="rounded-lg bg-blue-800 px-4 py-2 font-bold text-white opacity-50">Copy from Ameris Solutions</button>
+      </div>
+    );
+  }
   if (!status.canImport) {
-    if (status.missing + status.updated === 0) return null;
     return (
       <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-800/60 dark:text-gray-300">
         {status.reason}.{" "}
@@ -218,16 +247,16 @@ function ImportAmerisGuide({ onImported }) {
     );
   }
   const first = status.imported === 0;
-  const news = [status.missing ? plural(status.missing, "new behavior") : "", status.updated ? plural(status.updated, "behavior") + " Ameris has updated" : ""].filter(Boolean).join(" and ");
+  const news = [status.missing ? plural(status.missing, "new behavior") : "", status.updated ? plural(status.updated, "behavior") + " Ameris Solutions has updated" : ""].filter(Boolean).join(" and ");
   return (
     <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-100">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="font-bold">{first ? "Would you like the Ameris Character Guide?" : "The Ameris Character Guide has changes"}</div>
+          <div className="font-bold">{first ? "Copy the Ameris Solutions Character Guide?" : "The Ameris Solutions Character Guide has changes"}</div>
           <div>
             {first
-              ? `Import ${status.ameris.behaviors} behaviors in ${status.ameris.categories} categories, with their decision trees, into your guide. You can edit them afterwards.`
-              : `${news}.${status.updated ? " Ameris's updates replace your copy of those behaviors." : ""}${status.editedHere ? ` You changed ${status.editedHere} of them yourself; your wording for those will be replaced.` : ""} Behaviors you added yourself stay as they are.`}
+              ? `Copy ${status.ameris.behaviors} behaviors in ${status.ameris.categories} categories, with their decision trees, into your guide. You can edit them afterwards.`
+              : `${news}.${status.updated ? " Its updates replace your copy of those behaviors." : ""}${status.editedHere ? ` You changed ${status.editedHere} of them yourself; your wording for those will be replaced.` : ""} Behaviors you added yourself stay as they are.`}
           </div>
         </div>
         {confirming ? (
@@ -236,12 +265,12 @@ function ImportAmerisGuide({ onImported }) {
               Cancel
             </button>
             <button type="button" className="rounded-lg bg-blue-800 px-3 py-2 font-bold text-white hover:bg-blue-900 disabled:opacity-50" onClick={run} disabled={saving}>
-              {saving ? "Importing..." : "Yes, Import"}
+              {saving ? "Copying..." : "Yes, Copy"}
             </button>
           </div>
         ) : (
           <button type="button" className="rounded-lg bg-blue-800 px-4 py-2 font-bold text-white hover:bg-blue-900" onClick={() => setConfirming(true)}>
-            {first ? "Import Ameris Character Guide" : "Import Ameris Changes"}
+            Copy from Ameris Solutions
           </button>
         )}
       </div>

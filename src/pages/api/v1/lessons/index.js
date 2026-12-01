@@ -11,6 +11,7 @@ const LESSON_SUMMARY_SELECT = {
   title: true,
   reference: true,
   subCategory: true,
+  lessonSlot: true,
   categoryId: true,
   category: { select: { name: true, ageRange: true } },
 };

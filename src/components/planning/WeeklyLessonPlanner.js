@@ -175,7 +175,8 @@ export default function WeeklyLessonPlanner({
     }
     (async () => {
       try {
-        const data = await apiJson(`/api/v1/lessons?centerId=${encodeURIComponent(centerId)}&kind=lesson`);
+        // Titles are all the typeahead needs; the full bank runs to MBs.
+        const data = await apiJson(`/api/v1/lessons?centerId=${encodeURIComponent(centerId)}&kind=lesson&fields=summary`);
         if (abortRef.current.aborted) return;
         setLessons(Array.isArray(data) ? data : []);
       } catch {

@@ -1,8 +1,12 @@
+import { stripSecrets } from "@/lib/stripSecrets";
 import { getSession } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 
 export default async function handler(req, res) {
+  // These responses include whole user rows; never send their secrets.
+  const send = res.json.bind(res);
+  res.json = (body) => send(stripSecrets(body));
   const session = await getSession(req, res);
   if (!session || session.user.role !== "ADMIN") {
     return res.status(403).json({ error: "Only admins can manage users" });

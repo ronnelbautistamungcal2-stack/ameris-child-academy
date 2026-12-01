@@ -1,3 +1,5 @@
+import { stripSecrets } from "@/lib/stripSecrets";
+import { ACTIVITY_LOG_INCLUDE } from "@/lib/activityLogInclude";
 import { getSession, hasAccessToCenter } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { emitNotification } from "@/lib/socket";
@@ -5,6 +7,9 @@ import { teacherCanAccessChild } from "@/lib/teacherScope";
 import { isChildLinkedToParent } from "@/lib/child-parent-links";
 
 export default async function handler(req, res) {
+  // These responses include whole user rows; never send their secrets.
+  const send = res.json.bind(res);
+  res.json = (body) => send(stripSecrets(body));
   const session = await getSession(req, res);
   if (!session) return res.status(401).json({ error: "Unauthorized" });
 
@@ -82,7 +87,7 @@ export default async function handler(req, res) {
     const updated = await prisma.activityLog.update({
       where: { id },
       data,
-      include: { child: true, recordedBy: true },
+      include: ACTIVITY_LOG_INCLUDE,
     });
 
     const effectiveType = data.type || activity.type;

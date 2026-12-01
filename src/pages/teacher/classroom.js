@@ -1142,7 +1142,7 @@ function ActivityLogSummaryPanel({ activities, loading, children, classNameById,
                 <div>
                   <div className="text-base font-extrabold text-gray-900">{fullName(detailSummary.child)}</div>
                   <div className="mt-0.5 text-xs text-gray-500">
-                    {classNameById?.[detailSummary.child.classRoomId] || "Unassigned"} &middot; {detailSummary.allTotal} log{detailSummary.allTotal === 1 ? "" : "s"} total
+                    {classNameById?.[detailSummary.child.classRoomId] || "Unassigned"} &middot; {detailSummary.allTotal} log{detailSummary.allTotal === 1 ? "" : "s"} in the last 60 days
                   </div>
                 </div>
               </div>

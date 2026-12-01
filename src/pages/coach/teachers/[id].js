@@ -85,7 +85,7 @@ export default function AdminTeacherDetail() {
         setChildren(unique);
 
         const actPromises = unique.slice(0, 20).map((c) =>
-          apiJson(`/api/v1/activities?childId=${encodeURIComponent(c.id)}`)
+          apiJson(`/api/v1/activities?childId=${encodeURIComponent(c.id)}&limit=100`)
             .then((list) =>
               (Array.isArray(list) ? list : [])
                 .filter((a) => a.recordedById === teacherId || a.recordedBy?.id === teacherId)

@@ -1299,6 +1299,7 @@ export default function AdminActivityOverrides() {
                 </option>
               ))}
             </select>
+            {!childId && centerId ? <HeroPill tone="sky">Last 60 days</HeroPill> : null}
             {activities.length ? (
               <span style={countChipStyle}>
                 {filteredActivities.length}

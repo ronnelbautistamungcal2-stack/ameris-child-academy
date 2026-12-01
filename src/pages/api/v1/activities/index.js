@@ -19,6 +19,8 @@ function sameCalendarDay(left, right) {
   );
 }
 
+const DEFAULT_CENTER_DAYS = 60;
+
 export default async function handler(req, res) {
   const session = await getSession(req, res);
   if (!session) return res.status(401).json({ error: "Unauthorized" });
@@ -48,7 +50,13 @@ export default async function handler(req, res) {
     if (from) {
       const fromDate = new Date(from);
       if (!Number.isNaN(fromDate.getTime())) createdAt.gte = fromDate;
+    } else if (!childId) {
+      // A whole center's logs with no date: the last 60 days, not its entire
+      // history (production 12-02: still over 4 MB a response, up to 63 MB).
+      createdAt.gte = new Date(Date.now() - DEFAULT_CENTER_DAYS * 86400000);
     }
+    // ?limit=N: only the N most recent (a dashboard's few latest logs).
+    const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 0, 0), 1000) || undefined;
     if (to) {
       const toDate = new Date(to);
       if (!Number.isNaN(toDate.getTime())) {
@@ -75,6 +83,7 @@ export default async function handler(req, res) {
       },
       include: ACTIVITY_LOG_INCLUDE,
       orderBy: { createdAt: "desc" },
+      ...(limit ? { take: limit } : {}),
     });
 
     return res.status(200).json(activities);

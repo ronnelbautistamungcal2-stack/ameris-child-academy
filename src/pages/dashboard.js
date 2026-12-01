@@ -144,7 +144,7 @@ export default function Dashboard() {
     (async () => {
       try {
         const list = await apiJson(
-          `/api/v1/activities?childId=${encodeURIComponent(childId)}`,
+          `/api/v1/activities?childId=${encodeURIComponent(childId)}&limit=6`,
         );
         setActivities(Array.isArray(list) ? list.slice(0, 6) : []);
       } catch {

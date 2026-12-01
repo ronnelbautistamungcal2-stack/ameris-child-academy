@@ -137,7 +137,7 @@ export function Conversation({ ticket, side, onReply, saving }) {
 }
 
 /** One access grant line, with the buttons this side may press. */
-export function AccessRow({ grant, side, onAction, saving }) {
+export function AccessRow({ grant, side, onAction, onOpen, saving }) {
   const live = grant.status === "REQUESTED" || grant.status === "GRANTED";
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 py-2 first:border-t-0 dark:border-gray-800">
@@ -164,6 +164,11 @@ export function AccessRow({ grant, side, onAction, saving }) {
                 Decline
               </button>
             </>
+          ) : null}
+          {side === "AMERIS" && grant.status === "GRANTED" && onOpen ? (
+            <button type="button" className={primary} disabled={saving} onClick={() => onOpen(grant)}>
+              Open Center
+            </button>
           ) : null}
           {grant.status === "GRANTED" ? (
             <button type="button" className={danger} disabled={saving} onClick={() => onAction(grant, "END")}>

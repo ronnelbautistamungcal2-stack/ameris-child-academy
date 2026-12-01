@@ -6,7 +6,7 @@ import { ACCOUNT_STATUS_LABELS, ADD_ON_LABELS } from "@/lib/addOns";
 import { curriculumTypeLabels } from "@/lib/curriculumTypes";
 import { parseAccountInput, requireGlobalAdmin } from "@/lib/globalAdmin";
 import { ageGroupOptions, normalizeAgeGroups } from "@/lib/curriculumSource";
-import { accountQuote, parsePricingSelection } from "@/lib/pricingServer";
+import { accountQuote, paidChildLimit, parsePricingSelection } from "@/lib/pricingServer";
 import { money } from "@/lib/subscriptionPricing";
 
 async function loadDetail(id) {
@@ -38,6 +38,8 @@ async function loadDetail(id) {
   const estimate = saved ? null : await accountQuote({ ...account, pricingSelection: { children: estimateChildren, billingCycle: "MONTHLY" } });
   return {
     ...account,
+    // What centers may enroll: the top of the paid pricing range (sheet 14, row 11).
+    maxChildren: await paidChildLimit(account),
     childCount,
     ageGroupNames,
     quote: saved || estimate,

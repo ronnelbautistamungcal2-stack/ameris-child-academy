@@ -2,6 +2,7 @@ import prisma from "@/lib/prisma";
 import { apiError } from "@/lib/api-error";
 import { normalizeAddOns } from "@/lib/addOns";
 import { normalizeRoles } from "@/lib/roles";
+import { paidChildLimit } from "@/lib/pricingServer";
 
 /**
  * The subscriber account a user belongs to: their own link, or else the
@@ -87,13 +88,15 @@ export async function accountSummaryForUser(userId) {
       addOns: true,
       maxCenters: true,
       maxChildren: true,
+      pricingSelection: true,
       signedAgreement: true,
     },
   });
   if (!account) return { account: null, addOns: null };
   // Only whether there's a signed copy; who signed stays on the admin pages.
-  const { signedAgreement, ...rest } = account;
-  return { account: { ...rest, hasSignedAgreement: Boolean(signedAgreement) }, addOns: normalizeAddOns(account.addOns) };
+  const { signedAgreement, pricingSelection, ...rest } = account;
+  const maxChildren = await paidChildLimit(account);
+  return { account: { ...rest, maxChildren, hasSignedAgreement: Boolean(signedAgreement) }, addOns: normalizeAddOns(account.addOns) };
 }
 
 export function isGlobalAdmin(user) {
@@ -138,17 +141,17 @@ export async function assertChildLimit(centerId, adding = 1) {
   if (!centerId) return;
   const center = await prisma.center.findUnique({
     where: { id: centerId },
-    select: { name: true, subscriberAccount: { select: { id: true, maxChildren: true } } },
+    select: { name: true, subscriberAccount: { select: { id: true, maxChildren: true, pricingSelection: true } } },
   });
-  const account = center?.subscriberAccount;
-  if (!account || account.maxChildren == null) return;
+  const limit = await paidChildLimit(center?.subscriberAccount);
+  if (limit == null) return;
   const current = await prisma.child.count({ where: { centerId } });
-  if (current + adding > account.maxChildren) {
+  if (current + adding > limit) {
     throw apiError(
       409,
       "CHILD_LIMIT_REACHED",
-      `${center.name} has reached its limit of ${account.maxChildren} children. ${UPGRADE_HINT}`,
-      { limit: account.maxChildren, current },
+      `${center.name} has reached its limit of ${limit} children. ${UPGRADE_HINT}`,
+      { limit, current },
     );
   }
 }

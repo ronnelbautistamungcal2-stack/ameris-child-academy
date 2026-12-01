@@ -241,9 +241,11 @@ export default function WeeklyLessonPlanner({
         ).catch(() => null);
         if (abortRef.current.aborted) return;
         const dayInfo = {};
-        // A subscriber classroom follows an Ameris age-group planner (step E),
-        // whose categories replace the classroom's own rows.
-        if (week?.curriculum === "AMERIS" && week.rows?.length) {
+        // A classroom that follows an age-group plan (a subscriber's Ameris
+        // plan, or Ameris Academy's Global plan) shows that plan's categories,
+        // not its own rows: cells are matched by row, so mixing the two put
+        // lessons under the wrong category (client sheet 10-29 (14), row 15).
+        if ((week?.curriculum === "AMERIS" || week?.followsPlan) && week.rows?.length) {
           setRows(week.rows);
           setLabelDrafts(Object.fromEntries(week.rows.map((r) => [r.rowIndex, r.label])));
         }

@@ -198,9 +198,11 @@ export function useDashboardCenters() {
       .then((c) => setCenters(Array.isArray(c) ? c : []))
       .catch(() => setCenters([]));
   }, []);
-  // Pick the first center when nothing is chosen yet.
+  // Pick the first center when nothing is chosen yet. Functional update: the
+  // center from the address (?centerId=, e.g. Open Center on a support grant)
+  // is set in the same render and must win (client sheet 10-29 (14), row 13).
   useEffect(() => {
-    if (!centerId && centers.length) setCenterId(centers[0].id);
+    if (!centerId && centers.length) setCenterId((current) => current || centers[0].id);
   }, [centerId, centers]);
   return { centers, centerId, setCenterId };
 }

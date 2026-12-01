@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/router";
+import { useSession } from "next-auth/react";
 import GlobalLayout from "@/components/global/GlobalLayout";
 import { apiJson } from "@/lib/api";
 import {
@@ -52,6 +53,7 @@ function RequestAccess({ ticket, onRequest, saving }) {
 }
 
 function Detail({ id, onChanged }) {
+  const { data: session, update: updateSession } = useSession();
   const [ticket, setTicket] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -81,6 +83,26 @@ function Detail({ id, onChanged }) {
     } finally {
       setSaving(false);
     }
+  }
+
+  // Open Center (client sheet 10-29 (14), rows 12-13): a granted center is
+  // worked on from the Admin portal, so switch to the Admin role and open
+  // that center's dashboard directly instead of leaving the admin to find it.
+  async function openCenter(grant) {
+    const roles = Array.isArray(session?.user?.roles) ? session.user.roles : [];
+    if (!roles.includes("ADMIN")) {
+      setError("Opening a center uses the Admin portal, and your account doesn't have the Admin role. Ask an Ameris Solutions administrator to add it.");
+      return;
+    }
+    const centerId = grant.center?.id || grant.centerId;
+    setSaving(true);
+    // Remember the center for the Admin pages: switching roles makes this
+    // Global page redirect on its own, which can beat the navigation below.
+    try {
+      window.localStorage.setItem("aca:selectedCenter:admin", centerId);
+    } catch {}
+    if (session.user.role !== "ADMIN") await updateSession({ user: { role: "ADMIN" } });
+    window.location.assign(`/admin/dashboard?centerId=${encodeURIComponent(centerId)}`);
   }
 
   if (!ticket) return <div className={card}>{error || "Loading..."}</div>;
@@ -120,12 +142,12 @@ function Detail({ id, onChanged }) {
       <div className={card}>
         <h3 className="text-lg font-extrabold text-gray-900 dark:text-gray-100">Center Access</h3>
         <p className="text-xs text-gray-500 dark:text-gray-400">
-          The subscriber grants access from their Customer Support page. While it's granted, you can open that center from the Admin portal. It stays on until
-          someone clicks End Access, even after the ticket is closed.
+          The subscriber grants access from their Customer Support page. While it's granted, click Open Center to work in that center from the Admin
+          portal (it switches you to your Admin role). It stays on until someone clicks End Access, even after the ticket is closed.
         </p>
         <div className="mt-2">
           {liveGrants.map((g) => (
-            <AccessRow key={g.id} grant={g} side="AMERIS" saving={saving} onAction={(grant, action) => send(`/api/v1/global/support/access/${grant.id}`, "POST", { action })} />
+            <AccessRow key={g.id} grant={g} side="AMERIS" saving={saving} onOpen={openCenter} onAction={(grant, action) => send(`/api/v1/global/support/access/${grant.id}`, "POST", { action })} />
           ))}
         </div>
         <RequestAccess ticket={ticket} saving={saving} onRequest={(requestAccess) => send(`/api/v1/global/support/${id}`, "POST", { requestAccess })} />

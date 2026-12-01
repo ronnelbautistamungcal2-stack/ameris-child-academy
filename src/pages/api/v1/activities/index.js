@@ -1,3 +1,4 @@
+import { ACTIVITY_LOG_INCLUDE } from "@/lib/activityLogInclude";
 import { centerIdFilter, getSession, hasAccessToCenter } from "@/lib/auth";
 import { sendDirectMessage } from "@/lib/directMessages";
 import prisma from "@/lib/prisma";
@@ -72,7 +73,7 @@ export default async function handler(req, res) {
             : // No center chosen: only the centers this user can reach.
               { centerId: await centerIdFilter(session.user.id, centerId) },
       },
-      include: { child: true, recordedBy: true },
+      include: ACTIVITY_LOG_INCLUDE,
       orderBy: { createdAt: "desc" },
     });
 
@@ -167,7 +168,7 @@ export default async function handler(req, res) {
         isBackdated,
         createdAt: logDate,
       },
-      include: { child: true, recordedBy: true },
+      include: ACTIVITY_LOG_INCLUDE,
     });
 
     // Get child's center to emit socket event

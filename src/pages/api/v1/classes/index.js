@@ -1,3 +1,4 @@
+import { stripSecrets } from "@/lib/stripSecrets";
 import { centerIdFilter, getSession, hasAccessToCenter } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { getTeacherClassIds } from "@/lib/teacherScope";
@@ -13,6 +14,9 @@ function parseOptionalInt(value) {
 }
 
 export default async function handler(req, res) {
+  // These responses include whole user rows; never send their secrets.
+  const send = res.json.bind(res);
+  res.json = (body) => send(stripSecrets(body));
   const session = await getSession(req, res);
   if (!session) return res.status(401).json({ error: "Unauthorized" });
 

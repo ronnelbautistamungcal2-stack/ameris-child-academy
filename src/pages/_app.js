@@ -7,6 +7,7 @@ import { ToastProvider } from "@/contexts/ToastContext";
 import ErrorBoundary from "@/components/ui/ErrorBoundary";
 import PageLoadingBar from "@/components/ui/PageLoadingBar";
 import PortalShell from "@/components/shell/PortalShell";
+import PortalRoleGate, { portalRoleFor } from "@/components/shell/PortalRoleGate";
 
 // Routes that live inside the signed-in portal. They share one PortalShell
 // mounted here, so moving between them swaps only the page body: the sidebar
@@ -39,7 +40,14 @@ export default function App({
     });
   }, []);
 
-  const page = <Component {...pageProps} />;
+  const portalRole = portalRoleFor(router.pathname);
+  const page = portalRole ? (
+    <PortalRoleGate role={portalRole}>
+      <Component {...pageProps} />
+    </PortalRoleGate>
+  ) : (
+    <Component {...pageProps} />
+  );
   const inPortal = !Component.noPortalShell && usesPortalShell(router.pathname);
 
   return (

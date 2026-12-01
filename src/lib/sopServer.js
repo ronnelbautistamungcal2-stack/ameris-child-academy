@@ -286,8 +286,10 @@ export async function saveLevels(child, items, user, { mode, generate = false })
       return row;
     };
 
+    const cleared = [];
     for (const item of items) {
       if (item.level === "CLEAR") {
+        cleared.push(item.stepId);
         // Unclicked on the assessment: no longer assessed (client sheet 10-29 (11), row 21).
         const where = { childId_lessonId_goalIndex: { childId: child.id, lessonId: item.stepId, goalIndex: GOAL_INDEX } };
         if (await tx.progress.findUnique({ where })) {
@@ -316,6 +318,24 @@ export async function saveLevels(child, items, user, { mode, generate = false })
         }
       } else {
         await ensure(item.stepId, data);
+      }
+    }
+
+    // A Competency or Mastery click also made the next step a goal. When that
+    // click is undone, the next step goes too, unless someone worked on it or
+    // another assessed step still brings it in (client sheet 10-29 (15)).
+    if (mode === "assessment" && !generate && cleared.length) {
+      const assessed = await tx.progress.findMany({
+        where: { childId: child.id, goalIndex: GOAL_INDEX, assessedAt: { not: null }, lesson: CENTER_STEPS(child) },
+        select: { lessonId: true, status: true },
+      });
+      const stillNeeded = new Set(activeGoalIds(Object.fromEntries(assessed.map((p) => [p.lessonId, levelForStatus(p.status)])), stepsById));
+      const broughtIn = cleared.map((id) => stepsById[id]?.nextStepId).filter((id) => id && !stillNeeded.has(id));
+      if (broughtIn.length) {
+        await tx.progress.updateMany({
+          where: { childId: child.id, goalIndex: GOAL_INDEX, lessonId: { in: broughtIn }, active: true, assessedAt: null, status: "NOT_STARTED" },
+          data: { active: false },
+        });
       }
     }
 

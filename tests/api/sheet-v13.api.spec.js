@@ -49,6 +49,25 @@ test.describe("Sheet 10-29 (13) @api", () => {
     expect((await prisma.progress.findFirst({ where: { childId, lessonId: step.id } }))?.active).toBe(false);
   });
 
+  test("sheet 15: unclicking Competency also drops the next step it brought in as a goal", async ({ request }) => {
+    const admin = await loginAsAdmin(request);
+    const birthDate = new Date(Date.now() - 20 * 30.5 * 86400000).toISOString().slice(0, 10);
+    const childId = (await (await apiPost(request, "/api/v1/children", { centerId, firstName: "Chain", lastName: "Kid", birthDate }, admin)).json()).id;
+    const next = await (await apiPost(request, "/api/v1/lessons", { centerId, isStep: true, title: "Stacks three blocks", reference: "S15-2", subCategory: "Fine Motor", ageYears: 1, ageMonths: 6 }, admin)).json();
+    const first = await (await apiPost(request, "/api/v1/lessons", { centerId, isStep: true, title: "Stacks two blocks (chain)", reference: "S15-1", subCategory: "Fine Motor", ageYears: 1, ageMonths: 6 }, admin)).json();
+    await prisma.lesson.update({ where: { id: first.id }, data: { nextStepId: next.id } });
+    await prisma.lesson.update({ where: { id: next.id }, data: { priorStepId: first.id } });
+
+    const generated = await apiPut(request, `/api/v1/sop/${childId}`, { mode: "assessment", levels: [{ stepId: first.id, level: "COMPETENCY" }], generate: true }, admin);
+    expect(generated.status(), await generated.text()).toBe(200);
+    expect((await prisma.progress.findFirst({ where: { childId, lessonId: next.id } }))?.active).toBe(true);
+
+    const cleared = await apiPut(request, `/api/v1/sop/${childId}`, { mode: "assessment", levels: [{ stepId: first.id, level: "CLEAR" }] }, admin);
+    expect(cleared.status(), await cleared.text()).toBe(200);
+    expect((await prisma.progress.findFirst({ where: { childId, lessonId: first.id } }))?.active).toBe(false);
+    expect((await prisma.progress.findFirst({ where: { childId, lessonId: next.id } }))?.active).toBe(false);
+  });
+
   test("row 9: an admin who is also a parent gets the groups, including All Users", async ({ request }) => {
     const demoAdmin = await prisma.user.findUnique({ where: { email: "admin@demo.com" } });
     const center = await prisma.center.findFirst({ where: { name: "Demo Center" } });

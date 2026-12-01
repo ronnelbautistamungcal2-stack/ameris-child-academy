@@ -39,6 +39,9 @@ export default async function handler(req, res) {
       theme: plan.theme,
       rows: plan.rows,
       curriculum: curriculum?.mode || "OWN",
+      // Rows come from a shared age-group plan (Ameris or the Global planner
+      // an Ameris Academy classroom follows), not the classroom's own list.
+      followsPlan: Boolean(curriculum?.planId),
       days: Object.entries(numbers).map(([date, info]) => ({
         date,
         day: info.day,

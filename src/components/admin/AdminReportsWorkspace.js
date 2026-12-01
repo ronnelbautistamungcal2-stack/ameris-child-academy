@@ -99,6 +99,12 @@ export const ADMIN_REPORTS = [
     description: "Meals logged per child and day, with totals and a summary.",
   },
   {
+    key: "menu-calendar",
+    label: "Menu Calendar",
+    icon: "📅",
+    description: "The planned menu for one age group and month, as a calendar to print.",
+  },
+  {
     key: "query",
     label: "Custom Query",
     icon: "🔎",

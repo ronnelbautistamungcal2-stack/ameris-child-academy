@@ -11,6 +11,17 @@ const { apiGet, apiPost, apiPatch, pickDemoCenterId } = require("../helpers/api"
 
 const prisma = new PrismaClient();
 const stamp = Date.now();
+/** What a typed child limit allows: the top of its range in the pricing set in effect. */
+async function paidLimit(typed) {
+  const sets = await prisma.pricingSet.findMany({ orderBy: [{ effectiveDate: "desc" }, { createdAt: "desc" }] });
+  const today = new Date().toISOString().slice(0, 10);
+  const set = sets.find((s) => s.effectiveDate.toISOString().slice(0, 10) <= today) || sets[sets.length - 1];
+  const range = (set?.data?.baseRanges || []).find((r) => typed >= r.from && typed <= r.to);
+  return Math.max(typed, Number(range?.to) || 0);
+}
+
+let fillers = 0;
+
 // Test-only accounts, created here and removed in afterAll.
 const globalEmail = `global-${stamp}@subscriber-test.local`;
 const subAdminEmail = `sub-admin-${stamp}@subscriber-test.local`;
@@ -138,6 +149,15 @@ test.describe("Subscriber accounts @api", () => {
     expect(center.status()).toBe(409);
     expect((await center.json()).error.code).toBe("CENTER_LIMIT_REACHED");
 
+    // The limit is the top of the pricing range the typed number falls in
+    // (client sheet 10-29 (14), row 11), so fill the center up to one short.
+    const limit = await paidLimit(1);
+    fillers = limit - 1;
+    if (limit > 1) {
+      await prisma.child.createMany({
+        data: Array.from({ length: limit - 1 }, (_, i) => ({ firstName: "Filler", lastName: `${i + 1}`, centerId: subCenterId })),
+      });
+    }
     const first = await apiPost(request, "/api/v1/children", { firstName: "Limit", lastName: "One", centerId: subCenterId }, cookies);
     expect(first.status()).toBe(201);
     const second = await apiPost(request, "/api/v1/children", { firstName: "Limit", lastName: "Two", centerId: subCenterId }, cookies);
@@ -165,8 +185,9 @@ test.describe("Subscriber accounts @api", () => {
     const detail = await res.json();
     expect(detail.status).toBe("ACTIVE");
     expect(detail.activatedAt).toBeTruthy();
-    // One child at each of its two centers (the limit is per center).
-    expect(detail.childCount).toBe(2);
+    // One child at each of its two centers (the limit is per center), plus
+    // the fillers that brought the first center up to its limit.
+    expect(detail.childCount).toBe(2 + fillers);
     expect(detail.curriculumTypes).toEqual(["NON_DENOMINATIONAL_CHRISTIAN", "OTHER"]);
     const notes = detail.notes.map((n) => n.description).join(" | ");
     expect(notes).toContain("Status changed to Active");

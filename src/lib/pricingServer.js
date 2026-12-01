@@ -1,7 +1,7 @@
 // Server side of subscription pricing (step G): which pricing set is in effect
 // and a subscriber's price from their saved choices.
 import prisma from "@/lib/prisma";
-import { BILLING_CYCLES, CURRICULUM_VERSIONS, PROGRAM_TYPES, chosenDiscountId, classroomCounts, quote } from "@/lib/subscriptionPricing";
+import { BILLING_CYCLES, CURRICULUM_VERSIONS, PROGRAM_TYPES, chosenDiscountId, classroomCounts, quote, rangeFor } from "@/lib/subscriptionPricing";
 import { curriculumVersionForType } from "@/lib/curriculumTypes";
 
 const dateKey = (d) => new Date(d).toISOString().slice(0, 10);
@@ -17,6 +17,20 @@ export async function listPricingSets(db = prisma, today = new Date()) {
 /** The pricing set in effect today (the latest effective date on or before today). */
 export async function currentPricingSet(db = prisma, today = new Date()) {
   return (await listPricingSets(db, today)).find((s) => s.current) || null;
+}
+
+/**
+ * How many children each center may enroll: up to the top of the pricing
+ * range the account pays for, not only the number typed in (client sheet
+ * 10-29 (14), row 11: 14 children on the 11-20 range may go up to 20).
+ * null = no limit.
+ */
+export async function paidChildLimit(account, db = prisma) {
+  if (!account || account.maxChildren == null) return null;
+  const paid = Math.max(Number(account.maxChildren) || 0, Number(account.pricingSelection?.children) || 0);
+  const set = await currentPricingSet(db);
+  const top = set ? Number(rangeFor(set.data, paid)?.to) || 0 : 0;
+  return Math.max(paid, top);
 }
 
 const ids = (v) => (Array.isArray(v) ? [...new Set(v.map(String))].slice(0, 50) : []);

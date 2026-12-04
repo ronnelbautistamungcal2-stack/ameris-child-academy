@@ -74,7 +74,12 @@ async function coachStaffList(req, res, session) {
     select: { id: true, name: true, email: true, role: true, roles: true, staffDepartment: true, pictureUrl: true },
     orderBy: [{ name: "asc" }, { email: "asc" }],
   });
-  return res.status(200).json(users.map((user) => ({ ...user, roles: userRoles(user) })));
+  // A coach's staff pages (shift schedules, evaluations, training) list only
+  // their Coaching Team. This branch is the one coaches reach, so the team
+  // filter belongs here too (client 12-04: the shifts were filtered but every
+  // employee's name still showed).
+  const team = req.query.staffOnly === "true" ? await coachTeamUserIds(prisma, session) : null;
+  return res.status(200).json(onCoachTeam(users, team).map((user) => ({ ...user, roles: userRoles(user) })));
 }
 
 export default async function handler(req, res) {

@@ -132,7 +132,9 @@ export default async function handler(req, res) {
     const now = new Date();
 
     if (session.user.role !== "ADMIN") {
-      if (!sameCalendarDay(logDate, now)) {
+      // Coaches can pick the date on the coach Daily Log (client 2026-12-07);
+      // teachers log for today only.
+      if (session.user.role !== "COACH" && !sameCalendarDay(logDate, now)) {
         return res
           .status(403)
           .json({ error: "Teachers can set the activity time for today only" });

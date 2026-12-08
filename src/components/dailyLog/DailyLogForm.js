@@ -81,15 +81,31 @@ function toTimeInputValue(date) {
   return `${hours}:${minutes}`;
 }
 
-function buildCreatedAtForToday(timeValue) {
+function toDateInputValue(date) {
+  const value = date instanceof Date ? date : new Date(date || Date.now());
+  const y = value.getFullYear();
+  const m = String(value.getMonth() + 1).padStart(2, "0");
+  const d = String(value.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+// Applies the given "YYYY-MM-DD" date (today when empty) to a Date.
+function applyLogDate(value, dateValue) {
+  const [y, m, d] = String(dateValue || "").split("-").map(Number);
+  if (Number.isFinite(y) && Number.isFinite(m) && Number.isFinite(d)) {
+    value.setFullYear(y, m - 1, d);
+  }
+  return value;
+}
+
+function buildCreatedAtForToday(timeValue, dateValue = "") {
   const trimmed = String(timeValue || "").trim();
   if (!trimmed) return null;
   const [hoursRaw, minutesRaw] = trimmed.split(":");
   const hours = Number(hoursRaw);
   const minutes = Number(minutesRaw);
   if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return null;
-  const now = new Date();
-  const value = new Date(now);
+  const value = applyLogDate(new Date(), dateValue);
   value.setHours(hours, minutes, 0, 0);
   return value;
 }
@@ -202,8 +218,9 @@ const JPEG_QUALITIES = [0.88, 0.8, 0.72, 0.64, 0.56, 0.48];
 // The Daily Log form (teacher Daily Log, and the top of the coach Daily Log).
 // childPicker "list" shows every child with a checkbox; "dropdown" keeps the
 // list folded behind a button (coach, client sheet 35). onLogged runs after
-// entries are saved.
-export default function DailyLogForm({ childPicker = "list", onLogged }) {
+// entries are saved. allowDateSelect adds a Date field so entries can be
+// logged for an earlier day (coach only, client 2026-12-07).
+export default function DailyLogForm({ childPicker = "list", onLogged, allowDateSelect = false }) {
   const router = useRouter();
   const toast = useToast();
   const initialCenterId =
@@ -225,6 +242,7 @@ export default function DailyLogForm({ childPicker = "list", onLogged }) {
 
   const [type, setType] = useState("MEAL");
   const [activityFields, setActivityFields] = useState(() => defaultActivityFields("MEAL"));
+  const [logDate, setLogDate] = useState(() => toDateInputValue(new Date()));
   const [notes, setNotes] = useState("");
   const [dailyGrade, setDailyGrade] = useState("");
   // Course Correction from the Character Guide, and Request / Log IPP.
@@ -762,16 +780,21 @@ export default function DailyLogForm({ childPicker = "list", onLogged }) {
       details = { ...(details || {}), media: photoUrls };
     }
 
+    const dateValue = allowDateSelect ? logDate : "";
+    if (dateValue && dateValue > toDateInputValue(new Date())) {
+      throw new Error("Date cannot be in the future.");
+    }
     const createdAt =
       payloadType === "NAP"
         ? buildCreatedAtForToday(
             activityFields.napStartTime ||
               activityFields.napEndTime ||
               activityFields.activityTime,
+            dateValue,
           )
         : supportsDirectGrade(type)
-          ? new Date()
-          : buildCreatedAtForToday(activityFields.activityTime);
+          ? applyLogDate(new Date(), dateValue)
+          : buildCreatedAtForToday(activityFields.activityTime, dateValue);
 
     return {
       payloadType,
@@ -1129,6 +1152,20 @@ export default function DailyLogForm({ childPicker = "list", onLogged }) {
                   Activity requirements
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {allowDateSelect ? (
+                    <label className="block">
+                      <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                        Date
+                      </div>
+                      <input
+                        type="date"
+                        value={logDate}
+                        max={toDateInputValue(new Date())}
+                        onChange={(e) => setLogDate(e.target.value || toDateInputValue(new Date()))}
+                        className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm transition focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                      />
+                    </label>
+                  ) : null}
                   {type === "NAP" ? (
                     <>
                       <label className="block">

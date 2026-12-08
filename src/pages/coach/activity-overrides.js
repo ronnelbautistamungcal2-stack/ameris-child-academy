@@ -1193,7 +1193,7 @@ export default function AdminActivityOverrides() {
   return (
     <CoachLayout title="Daily Log">
       {/* Same logging as the teacher Daily Log; children in a dropdown. */}
-      <DailyLogForm childPicker="dropdown" onLogged={loadActivities} />
+      <DailyLogForm childPicker="dropdown" allowDateSelect onLogged={loadActivities} />
 
       {error ? <AlertBanner kind="error" message={error} onDismiss={dismissError} /> : null}
       {success ? <AlertBanner kind="success" message={success} onDismiss={dismissSuccess} /> : null}

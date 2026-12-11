@@ -94,18 +94,16 @@ test.describe("Food and milestone reports @api", () => {
     expect((await apiGet(request, `/api/v1/menus/infant-portions?${qs}`, await loginAsTeacher(request))).status()).toBe(403);
   });
 
-  test("the infant feeding report joins bottles, meals and kitchen portions", async ({ request }) => {
+  test("the infant feeding report shows only the kitchen's portions", async ({ request }) => {
     const admin = await loginAsAdmin(request);
     const res = await apiGet(request, `/api/v1/reports/infant-feeding?centerId=${center.id}&childId=${baby.id}&from=${day}&to=2026-09-30`, admin);
     expect(res.status(), await res.text()).toBe(200);
     const report = await res.json();
     expect(report.child).toMatchObject({ name: "Mia Turner", formula: "Similac" });
     expect(report.days).toHaveLength(1);
-    expect(report.days[0].rows).toEqual([
-      // Bottle offered is the kitchen's recorded formula portion (client request 2026-10-29).
-      expect.objectContaining({ time: "8:15 AM", activity: "Bottle", milk: "Formula", offered: "4 oz", consumed: "4" }),
-      expect.objectContaining({ time: "8:38 AM", activity: "Breakfast", components: ["Oatmeal — 0.5 tbsp"] }),
-    ]);
+    // One line per meal from Infant Portions; the teacher's bottle and meal logs
+    // don't show (client sheet 15, row 7).
+    expect(report.days[0].rows).toEqual([{ activity: "Breakfast", milk: "Formula", offered: "4 oz", components: ["Oatmeal — 0.5 tbsp"] }]);
     expect((await apiGet(request, `/api/v1/reports/infant-feeding?centerId=${center.id}`, await loginAsKitchenStaff(request))).status()).toBe(403);
   });
 
@@ -114,8 +112,13 @@ test.describe("Food and milestone reports @api", () => {
     const put = await apiPut(request, "/api/v1/reports/meal-production", { centerId: center.id, meal: "breakfast", date: day, ageGroup: "children", planned: 16 }, admin);
     expect(put.status(), await put.text()).toBe(200);
     const report = await (await apiGet(request, `/api/v1/reports/meal-production?centerId=${center.id}&meal=breakfast&from=${day}&to=2026-09-02`, admin)).json();
-    expect(report.rows[0]).toMatchObject({ date: day, components: ["Whole-grain oatmeal"], planned: { children: 16 }, actual: { children: 1 } });
-    expect(report.rows[1].actual.children).toBe(0);
+    // One sheet per age group (client sheet 15, row 5).
+    const sheet = (key) => report.sheets.find((s) => s.group.key === key);
+    expect(sheet("children").rows[0]).toMatchObject({ date: day, components: ["Whole-grain oatmeal"], planned: 16, actual: 1 });
+    expect(sheet("children").rows[1].actual).toBe(0);
+    // The infant on the Meal Claim counts too, so the groups add up to the claim (row 6).
+    expect(sheet("olderInfants").rows[0]).toMatchObject({ date: day, actual: 1, components: ["Oatmeal"] });
+    expect(sheet("youngerInfants")).toBeUndefined();
   });
 
   test("meal claim marks each logged meal with a 1 and summarizes the month", async ({ request }) => {

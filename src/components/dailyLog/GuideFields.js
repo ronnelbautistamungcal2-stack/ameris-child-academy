@@ -1,6 +1,6 @@
 import { apiJson } from "@/lib/api";
-import { COURSE_CORRECTION, behaviorFitsAges, levelOfBranch, offenseLabel } from "@/lib/characterGuide";
-import { IPP_REQUEST_FIELDS } from "@/lib/dailyLogOptions";
+import { CHARACTER_HIGHLIGHT, COURSE_CORRECTION, behaviorFitsAges, levelOfBranch, offenseLabel } from "@/lib/characterGuide";
+import { CHARACTER_HIGHLIGHT_TYPE_OPTIONS, IPP_REQUEST_FIELDS } from "@/lib/dailyLogOptions";
 import { useEffect, useMemo, useState } from "react";
 
 // Daily Log fields for Course Correction (from the Character Guide decision
@@ -24,13 +24,14 @@ export const IPP_AREAS = [
 ];
 
 export const EMPTY_COURSE_CORRECTION = { categoryId: "", behaviorId: "", branchId: "", offenseIndex: 0, location: "" };
+export const EMPTY_CHARACTER_HIGHLIGHT = { categoryId: "", behaviorId: "", branchId: "", reward: "", legacyType: "BROTHERS_KEEPER" };
 export const EMPTY_IPP = { mode: "REQUEST", primaryConcern: "", areaOfConcern: "", previousSupports: "", strengths: "", planId: "", goalId: "", tactic: "", tacticOther: "", observation: "" };
 
 /**
  * The Character Guide's Course Correction behaviors and their categories;
  * with `ages`, only those for these classroom ages (client sheet 10-29 (11), row 31).
  */
-export function useCourseCorrectionGuide(ages = []) {
+export function useCourseCorrectionGuide(ages = [], type = COURSE_CORRECTION) {
   const [allBehaviors, setBehaviors] = useState(null);
   const ageKey = ages.join("|");
   const behaviors = useMemo(
@@ -39,10 +40,10 @@ export function useCourseCorrectionGuide(ages = []) {
   );
   const [error, setError] = useState("");
   useEffect(() => {
-    apiJson(`/api/v1/character-guide/behaviors?type=${COURSE_CORRECTION}`)
+    apiJson(`/api/v1/character-guide/behaviors?type=${type}`)
       .then((rows) => setBehaviors(Array.isArray(rows) ? rows : []))
       .catch((e) => setError(e.message || "Failed to load the Character Guide"));
-  }, []);
+  }, [type]);
   const categories = useMemo(() => {
     const byId = new Map();
     for (const b of behaviors || []) if (b.category) byId.set(b.category.id, b.category);
@@ -139,6 +140,106 @@ export function CourseCorrectionFields({ value, onChange, guide }) {
           ) : (
             <div className="mt-1">{behavior.tree?.question?.title}: {behavior.tree?.question?.prompt}</div>
           )}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/** The Character Guide's Character Highlights (same age filter as Course Correction). */
+export function useCharacterHighlightGuide(ages = []) {
+  return useCourseCorrectionGuide(ages, CHARACTER_HIGHLIGHT);
+}
+
+/**
+ * Details for a Character Highlight entry (client sheet 15, row 45), or throws
+ * with what is missing. characterHighlightType is the guide category's name,
+ * as behaviorType is for Course Correction. A center with no highlights in its
+ * Character Guide keeps the older fixed types.
+ */
+export function characterHighlightDetails(value, behaviors) {
+  if (!behaviors?.length) return { characterHighlightType: value.legacyType || "OTHER" };
+  const behavior = behaviors.find((b) => b.id === value.behaviorId);
+  if (!value.categoryId) throw new Error("Select the type of character highlight.");
+  if (!behavior) throw new Error("Select which character highlight it was.");
+  const branches = behavior.tree?.branches || [];
+  const branch = branches.find((b) => b.id === value.branchId) || (branches.length === 1 ? branches[0] : null);
+  if (!branch) throw new Error(`Select ${behavior.tree?.question?.title ? "what the child did" : "the positive behavior"}.`);
+  return {
+    characterHighlightType: behavior.category?.name || "",
+    categoryId: behavior.categoryId,
+    behaviorId: behavior.id,
+    behaviorName: behavior.name,
+    branchId: branch.id,
+    branchTitle: branch.title,
+    reward: String(value.reward || "").trim(),
+  };
+}
+
+export function CharacterHighlightFields({ value, onChange, guide }) {
+  const { behaviors, categories, error } = guide;
+  const set = (patch) => onChange({ ...value, ...patch });
+  if (error) return <div className="text-sm text-red-700 sm:col-span-2">{error}</div>;
+  if (!behaviors) return <div className="text-sm text-gray-500 sm:col-span-2">Loading the Character Guide...</div>;
+  if (!behaviors.length) {
+    return (
+      <label className="block">
+        <div className={labelText}>Type</div>
+        <select aria-label="Character highlight type" value={value.legacyType} onChange={(e) => set({ legacyType: e.target.value })} className={control}>
+          {CHARACTER_HIGHLIGHT_TYPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      </label>
+    );
+  }
+  const inCategory = behaviors.filter((b) => b.categoryId === value.categoryId);
+  const behavior = inCategory.find((b) => b.id === value.behaviorId);
+  const branches = behavior?.tree?.branches || [];
+  const branch = branches.find((b) => b.id === value.branchId) || (branches.length === 1 ? branches[0] : null);
+  const rewards = branch?.rewards || [];
+  return (
+    <>
+      <label className="block">
+        <div className={labelText}>Type</div>
+        <select aria-label="Character highlight type" value={value.categoryId} onChange={(e) => set({ categoryId: e.target.value, behaviorId: "", branchId: "", reward: "" })} className={control}>
+          <option value="">Select a type...</option>
+          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      </label>
+      <label className="block">
+        <div className={labelText}>Character Highlight</div>
+        <select aria-label="Character highlight" value={value.behaviorId} onChange={(e) => set({ behaviorId: e.target.value, branchId: "", reward: "" })} disabled={!value.categoryId} className={`${control} disabled:opacity-50`}>
+          <option value="">Select the highlight...</option>
+          {inCategory.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+        </select>
+      </label>
+      {behavior && branches.length > 1 ? (
+        <label className="block">
+          <div className={labelText}>What the child did</div>
+          <select aria-label="What the child did" value={value.branchId} onChange={(e) => set({ branchId: e.target.value, reward: "" })} className={control}>
+            <option value="">{behavior.tree?.question?.prompt || "Select..."}</option>
+            {branches.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
+          </select>
+        </label>
+      ) : null}
+      {branch && rewards.length ? (
+        <label className="block">
+          <div className={labelText}>Recognition</div>
+          <select aria-label="Recognition" value={value.reward} onChange={(e) => set({ reward: e.target.value })} className={control}>
+            <option value="">{branch.praisePrompt || "How was the child recognized?"}</option>
+            {rewards.map((r) => <option key={r} value={r}>{r}</option>)}
+          </select>
+        </label>
+      ) : null}
+      {behavior ? (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 sm:col-span-2 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-100">
+          {behavior.tree?.intro ? <div className="font-semibold">{behavior.tree.intro}</div> : null}
+          <div className={behavior.tree?.intro ? "mt-1" : ""}>{behavior.description}</div>
+          {branch ? (
+            <div className="mt-1">
+              <span className="font-bold">{branch.title}</span>
+              {branch.prompt ? ` — ${branch.prompt}` : ""}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </>

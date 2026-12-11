@@ -1,6 +1,6 @@
 import { getSession } from "@/lib/auth";
 import { findReportableClass } from "@/lib/classReportAccess";
-import { CHARACTER_HIGHLIGHT_TYPE_OPTIONS, behaviorTypeLabel, characterHighlightLabel, courseCorrectionTypeOptions } from "@/lib/dailyLogOptions";
+import { behaviorTypeLabel, characterHighlightLabel, characterHighlightTypeOptions, courseCorrectionTypeOptions } from "@/lib/dailyLogOptions";
 import { CURRENT_IPP_STATUSES } from "@/lib/ipp";
 import prisma from "@/lib/prisma";
 import { averagePercent, goalStatus, levelForStatus, sopPercent } from "@/lib/sop";
@@ -211,11 +211,11 @@ export default async function handler(req, res) {
         ).map((c) => c.name),
         corrections.map((l) => ({ type: l.details?.behaviorType || "OTHER" })),
       ),
-      characterHighlightTypes: CHARACTER_HIGHLIGHT_TYPE_OPTIONS,
+      characterHighlightTypes: characterHighlightTypeOptions(logs.filter((l) => l.type === "CHARACTER_HIGHLIGHT").map((l) => ({ type: l.details?.characterHighlightType || "OTHER" }))),
       courseCorrections: corrections.map((l) => logEntry(l, l.details?.behaviorType || "OTHER", l.details?.behaviorName || behaviorTypeLabel(l.details?.behaviorType), byId)),
       characterHighlights: logs
         .filter((l) => l.type === "CHARACTER_HIGHLIGHT")
-        .map((l) => logEntry(l, l.details?.characterHighlightType || "OTHER", characterHighlightLabel(l.details?.characterHighlightType), byId)),
+        .map((l) => logEntry(l, l.details?.characterHighlightType || "OTHER", l.details?.behaviorName || characterHighlightLabel(l.details?.characterHighlightType), byId)),
       activityCounts: await activityCounts(ids, byId),
       ipps: plans.map((p) => ({ id: p.id, childId: p.childId, name: shortName(byId[p.childId]), focusArea: p.focusArea || p.title })),
       redFlags,

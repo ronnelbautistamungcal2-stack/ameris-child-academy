@@ -16,8 +16,34 @@ export const REVIEW_STATUSES = [
   { value: "NOT_STARTED", label: "Not Started" },
   { value: "ABSENT", label: "Absent" },
   { value: "NO_CHECKLIST", label: "No Checklist" },
+  { value: "NOT_SCHEDULED", label: "Not Scheduled" },
   { value: "CLOSED", label: "Center Closed" },
 ];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Shift dates are saved at UTC midnight of the day. A center that uses the
+ * shift schedule (any shift within two weeks) grades staff only on the days
+ * they are on it (client sheet 15, row 3); centers that don't use it are
+ * graded as before.
+ */
+async function shiftDays(prisma, { centerId, userIds, fromKey, toKey }) {
+  const from = dbDay(fromKey);
+  const to = new Date(dbDay(toKey).getTime() + DAY_MS);
+  const [usesShifts, shifts] = await Promise.all([
+    prisma.shiftSchedule.count({
+      where: { centerId, date: { gte: new Date(from.getTime() - 14 * DAY_MS), lt: new Date(to.getTime() + 14 * DAY_MS) } },
+    }),
+    prisma.shiftSchedule.findMany({
+      where: { centerId, userId: { in: userIds }, date: { gte: new Date(from.getTime() - DAY_MS / 2), lt: new Date(to.getTime() - DAY_MS / 2) } },
+      select: { userId: true, date: true, position: true },
+    }),
+  ]);
+  // Round to the nearest UTC midnight in case a shift was saved at local midnight.
+  const keyOf = (d) => utcKey(new Date(Math.round(new Date(d).getTime() / DAY_MS) * DAY_MS));
+  return { usesShifts: usesShifts > 0, shifts: shifts.map((s) => ({ ...s, key: keyOf(s.date) })) };
+}
 
 export function dayKey(date) {
   // new Date("2026-10-29") is UTC midnight, which is still Oct 28 on a server
@@ -158,7 +184,7 @@ export async function checklistReview(prisma, { centerId, date, userId = "" }) {
   const endOfDay = new Date(startOfDay);
   endOfDay.setDate(endOfDay.getDate() + 1);
 
-  const [checklists, classMap, choices, completions, notes, absences, timeOff, shifts] = await Promise.all([
+  const [checklists, classMap, choices, completions, notes, absences, timeOff, schedule] = await Promise.all([
     loadCenterChecklists(prisma, centerId),
     teacherClassMap(prisma, centerId, ids),
     prisma.dailyChecklistChoice.findMany({ where: { userId: { in: ids }, date: day }, select: { userId: true, checklistId: true } }),
@@ -178,11 +204,9 @@ export async function checklistReview(prisma, { centerId, date, userId = "" }) {
       where: { userId: { in: ids }, centerId, status: "APPROVED", startDate: { lt: endOfDay }, endDate: { gte: startOfDay } },
       select: { userId: true, type: true, reason: true, startDate: true, endDate: true },
     }),
-    prisma.shiftSchedule.findMany({
-      where: { userId: { in: ids }, centerId, date: { gte: startOfDay, lt: endOfDay } },
-      select: { userId: true, position: true },
-    }),
+    shiftDays(prisma, { centerId, userIds: ids, fromKey: key, toKey: key }),
   ]);
+  const shifts = schedule.shifts.filter((s) => s.key === key);
 
   const rows = members.map((member) => {
     const myTimeOff = timeOff.filter((t) => t.userId === member.id);
@@ -226,7 +250,8 @@ export async function checklistReview(prisma, { centerId, date, userId = "" }) {
     const updates = [...items.map((i) => i.completedAt), ...myNotes.map((n) => n.updatedAt)].filter(Boolean).map((d) => new Date(d));
     const rooms = [...new Map(lists.flatMap(roomsOf).map((r) => [r.id, r])).values()];
     const role = primaryRole(member);
-    const pct = counted.length && !closed ? Math.round((done * 100) / counted.length) : null;
+    const notScheduled = !closed && schedule.usesShifts && !shifts.some((s) => s.userId === member.id);
+    const pct = counted.length && !closed && !notScheduled ? Math.round((done * 100) / counted.length) : null;
     return {
       id: member.id,
       name: member.name || member.email,
@@ -245,7 +270,7 @@ export async function checklistReview(prisma, { centerId, date, userId = "" }) {
         ? [absence?.notes || (off ? `Time off${off.reason ? ` – ${off.reason}` : ""}` : "Absent")].filter(Boolean).join("; ")
         : [partialNote, ...myNotes.map((n) => n.notes)].filter(Boolean).join(" · "),
       lastUpdated: updates.length ? new Date(Math.max(...updates.map((d) => d.getTime()))) : null,
-      status: closed ? "CLOSED" : absent ? "ABSENT" : !items.length ? "NO_CHECKLIST" : done === counted.length ? "COMPLETE" : done ? "IN_PROGRESS" : "NOT_STARTED",
+      status: closed ? "CLOSED" : notScheduled ? "NOT_SCHEDULED" : absent ? "ABSENT" : !items.length ? "NO_CHECKLIST" : done === counted.length ? "COMPLETE" : done ? "IN_PROGRESS" : "NOT_STARTED",
       ...(userId ? { items } : {}),
     };
   });
@@ -290,7 +315,7 @@ export async function checklistCompletionForRange(prisma, { userId, centerId, da
   const from = new Date(dateFrom);
   const to = new Date(dateTo);
   const center = await prisma.center.findUnique({ where: { id: centerId }, select: { careSchedule: true } });
-  const [checklists, classMap, choices, completions, attendance, timeOff] = await Promise.all([
+  const [checklists, classMap, choices, completions, attendance, timeOff, schedule] = await Promise.all([
     loadCenterChecklists(prisma, centerId),
     teacherClassMap(prisma, centerId, [userId]),
     prisma.dailyChecklistChoice.findMany({ where: { userId, date: { gte: dbDay(rangeKey(dateFrom)), lte: dbDay(rangeKey(dateTo)) } } }),
@@ -303,7 +328,9 @@ export async function checklistCompletionForRange(prisma, { userId, centerId, da
       where: { userId, centerId, status: "APPROVED", startDate: { lte: to }, endDate: { gte: from } },
       select: { startDate: true, endDate: true },
     }),
+    shiftDays(prisma, { centerId, userIds: [userId], fromKey: rangeKey(dateFrom), toKey: rangeKey(dateTo) }),
   ]);
+  const scheduledKeys = new Set(schedule.shifts.map((s) => s.key));
   const offOn = (key) => {
     const start = new Date(`${key}T00:00:00`);
     const end = new Date(start);
@@ -335,6 +362,7 @@ export async function checklistCompletionForRange(prisma, { userId, centerId, da
   let completed = 0;
   for (const key of days) {
     if (!isCenterOpenOn(center, key)) continue;
+    if (schedule.usesShifts && !scheduledKeys.has(key)) continue;
     const doneIds = doneByDay.get(key) || new Set();
     const excusedIds = excusedByDay.get(key) || new Set();
     const lists = listsForDay({

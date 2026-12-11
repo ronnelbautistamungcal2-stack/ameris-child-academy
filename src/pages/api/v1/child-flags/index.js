@@ -6,6 +6,7 @@ import {
   hydrateChildFlagFromSnapshot,
   sortChildFlags,
 } from "@/lib/childFlags";
+import { startOfDay } from "@/lib/attendance-classroom";
 import prisma from "@/lib/prisma";
 import { buildTeacherChildWhere, teacherCanAccessChild } from "@/lib/teacherScope";
 
@@ -30,7 +31,7 @@ async function loadFlagData({ centerId = "", childId = "", teacherWhere = null, 
     ],
   };
 
-  const children = await prisma.child.findMany({
+  const homeChildren = await prisma.child.findMany({
     where: childWhere,
     select: {
       id: true,
@@ -50,6 +51,20 @@ async function loadFlagData({ centerId = "", childId = "", teacherWhere = null, 
       center: { select: { id: true, name: true } },
       classRoom: { select: { id: true, name: true } },
     },
+  });
+
+  // A child moved to another room for today (Move Today) shows in that room's
+  // flags, as on the classroom list (client sheet 15, row 8).
+  const todayRooms = homeChildren.length
+    ? await prisma.attendance.findMany({
+        where: { childId: { in: homeChildren.map((child) => child.id) }, day: startOfDay(), classRoomId: { not: null } },
+        select: { childId: true, classRoom: { select: { id: true, name: true } } },
+      })
+    : [];
+  const todayRoomByChild = new Map(todayRooms.filter((a) => a.classRoom).map((a) => [a.childId, a.classRoom]));
+  const children = homeChildren.map((child) => {
+    const room = todayRoomByChild.get(child.id);
+    return room && room.id !== child.classRoomId ? { ...child, classRoomId: room.id, classRoom: room } : child;
   });
 
   const childIds = children.map((child) => child.id);

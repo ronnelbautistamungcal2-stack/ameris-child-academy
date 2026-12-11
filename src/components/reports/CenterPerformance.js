@@ -5,7 +5,7 @@ import AddOnGate, { LockedValue, useHasAddOns } from "@/components/subscription/
 import SegmentBar, { RANGE_COLORS, RANGE_TEXT } from "@/components/reports/SegmentBar";
 import { Heading, NAVY, RangePicker, card, keyOf, useRange } from "@/components/reports/reportUi";
 import { apiJson } from "@/lib/api";
-import { CHARACTER_HIGHLIGHT_TYPE_OPTIONS, courseCorrectionTypeOptions } from "@/lib/dailyLogOptions";
+import { characterHighlightTypeOptions, courseCorrectionTypeOptions } from "@/lib/dailyLogOptions";
 import { studentReportHref } from "@/lib/reportLinks";
 import { SOP_STATUSES } from "@/lib/sop";
 import { useSession } from "next-auth/react";
@@ -221,9 +221,12 @@ export default function CenterPerformance({ studentsOnly = false, teamOnly = fal
     return options.map((t) => ({ key: t.value, label: t.label, count: tally[t.value] }));
   }, [data, corrections]);
   const highlightBars = useMemo(() => {
-    const tally = Object.fromEntries(CHARACTER_HIGHLIGHT_TYPE_OPTIONS.map((t) => [t.value, 0]));
-    for (const e of data?.characterHighlights || []) if (highlights.inRange(e.date)) tally[e.type in tally ? e.type : "OTHER"] += 1;
-    return CHARACTER_HIGHLIGHT_TYPE_OPTIONS.map((t) => ({ key: t.value, label: t.label, count: tally[t.value] }));
+    // Character Guide categories that were logged, or the older types.
+    const entries = (data?.characterHighlights || []).filter((e) => highlights.inRange(e.date));
+    const options = characterHighlightTypeOptions(entries);
+    const tally = Object.fromEntries(options.map((t) => [t.value, 0]));
+    for (const e of entries) tally[e.type || "OTHER"] += 1;
+    return options.map((t) => ({ key: t.value, label: t.label, count: tally[t.value] }));
   }, [data, highlights]);
 
   // A coach opens their own Staff Performance page; admins the Staff Performance Report.
@@ -449,10 +452,7 @@ export default function CenterPerformance({ studentsOnly = false, teamOnly = fal
               {pickedHighlight ? (
                 <DrillDownList
                   title={highlightBars.find((b) => b.key === pickedHighlight)?.label || "Character Highlight"}
-                  entries={(data.characterHighlights || []).filter((e) => {
-                    const known = CHARACTER_HIGHLIGHT_TYPE_OPTIONS.some((t) => t.value === e.type);
-                    return (known ? e.type : "OTHER") === pickedHighlight && highlights.inRange(e.date);
-                  })}
+                  entries={(data.characterHighlights || []).filter((e) => (e.type || "OTHER") === pickedHighlight && highlights.inRange(e.date))}
                   onClose={() => setPickedHighlight("")}
                 />
               ) : null}

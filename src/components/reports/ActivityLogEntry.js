@@ -1,5 +1,5 @@
 import ActivityPhotos, { activityPhotoUrls } from "@/components/reports/ActivityPhotos";
-import { characterHighlightLabel, courseCorrectionSummary, ippSummary } from "@/lib/dailyLogOptions";
+import { characterHighlightSummary, courseCorrectionSummary, ippSummary } from "@/lib/dailyLogOptions";
 import { useState } from "react";
 
 // Student Activity Log: one expandable row per Daily Log entry. Parents saw
@@ -62,9 +62,8 @@ export default function ActivityLogEntry({ activity: a, inline = false }) {
     }
     if (a.type === "CHARACTER_HIGHLIGHT") {
       const parts = [];
-      if (details.characterHighlightType) {
-        parts.push(characterHighlightLabel(details.characterHighlightType));
-      }
+      const summary = characterHighlightSummary(details);
+      if (summary) parts.push(summary);
       if (a.notes) parts.push(a.notes);
       return parts.join(" | ") || null;
     }

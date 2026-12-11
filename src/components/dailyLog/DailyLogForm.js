@@ -2,14 +2,17 @@ import { apiJson } from "@/lib/api";
 import { useToast } from "@/contexts/ToastContext";
 import { useRouter } from "next/router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CHARACTER_HIGHLIGHT_TYPE_OPTIONS } from "@/lib/dailyLogOptions";
 import {
+  CharacterHighlightFields,
   CourseCorrectionFields,
+  EMPTY_CHARACTER_HIGHLIGHT,
   EMPTY_COURSE_CORRECTION,
   EMPTY_IPP,
   IppFields,
+  characterHighlightDetails,
   courseCorrectionDetails,
   ippDetails,
+  useCharacterHighlightGuide,
   useChildPlans,
   useCourseCorrectionGuide,
 } from "@/components/dailyLog/GuideFields";
@@ -256,6 +259,9 @@ export default function DailyLogForm({ childPicker = "list", onLogged, allowDate
   }, [bulkChildIds, children, classId, classes]);
   const guide = useCourseCorrectionGuide(guideAges);
   const [courseCorrection, setCourseCorrection] = useState(EMPTY_COURSE_CORRECTION);
+  // Character Highlights come from the Character Guide too (client sheet 15, row 45).
+  const highlightGuide = useCharacterHighlightGuide(guideAges);
+  const [characterHighlight, setCharacterHighlight] = useState(EMPTY_CHARACTER_HIGHLIGHT);
   const [ippForm, setIppForm] = useState(EMPTY_IPP);
   const ippChildId = bulkChildIds.length === 1 ? bulkChildIds[0] : "";
   const ippPlans = useChildPlans(ippChildId, type === "IPP" && ippForm.mode === "LOG");
@@ -767,7 +773,7 @@ export default function DailyLogForm({ childPicker = "list", onLogged, allowDate
       details = {
         ...(details || {}),
         time: timeValue,
-        characterHighlightType: activityFields.characterHighlightType || "BROTHERS_KEEPER",
+        ...characterHighlightDetails(characterHighlight, highlightGuide.behaviors),
       };
     } else if (!supportsDirectGrade(type)) {
       details = {
@@ -838,6 +844,7 @@ export default function DailyLogForm({ childPicker = "list", onLogged, allowDate
       setDailyGrade("");
       setActivityFields(defaultActivityFields(type));
       setCourseCorrection(EMPTY_COURSE_CORRECTION);
+      setCharacterHighlight(EMPTY_CHARACTER_HIGHLIGHT);
       setIppForm(EMPTY_IPP);
       if (ok && onLogged) onLogged();
       clearPhotos();
@@ -1338,22 +1345,7 @@ export default function DailyLogForm({ childPicker = "list", onLogged, allowDate
                   ) : null}
 
                   {supportsCharacterHighlightDetails(type) ? (
-                    <label className="block">
-                      <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">
-                        Type
-                      </div>
-                      <select
-                        value={activityFields.characterHighlightType}
-                        onChange={(e) => updateActivityField("characterHighlightType", e.target.value)}
-                        className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm transition focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
-                      >
-                        {CHARACTER_HIGHLIGHT_TYPE_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <CharacterHighlightFields value={characterHighlight} onChange={setCharacterHighlight} guide={highlightGuide} />
                   ) : null}
                 </div>
                 <div className="mt-3 text-xs text-gray-600">
@@ -1370,7 +1362,7 @@ export default function DailyLogForm({ childPicker = "list", onLogged, allowDate
                             : type === "BEHAVIOR"
                             ? "Course Correction entries follow the Character Guide: pick the behavior, the reason and the offense to see the steps."
                             : type === "CHARACTER_HIGHLIGHT"
-                              ? "Character Highlight entries capture the time, highlight type, and description."
+                              ? "Character Highlight entries follow the Character Guide: pick the type, the highlight and how the child was recognized."
                               : type === "IPP"
                                 ? ippForm.mode === "LOG"
                                   ? "Log IPP records the goal, the tactic used and what you observed on the child's plan."

@@ -1,5 +1,5 @@
 import { getSession } from "@/lib/auth";
-import { BUDGET_PERIODS, budgetAccess, dbDate, findOverlap, periodEnd, renewBudgets, serializeBudget, todayKey } from "@/lib/classroomBudgets";
+import { BUDGET_PERIODS, EXPENSE_CATEGORIES, budgetAccess, dbDate, findOverlap, periodEnd, renewBudgets, serializeBudget, todayKey } from "@/lib/classroomBudgets";
 import prisma from "@/lib/prisma";
 
 const INCLUDE = {
@@ -13,7 +13,8 @@ const isDateKey = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ""));
  *      Budgets overlapping from..to (default: the period covering today).
  *      Admins and the center's coaches; auto-renewing budgets are renewed first.
  * POST /api/v1/classroom-budgets { centerId, classRoomId, period, startDate, allocatedAmount, autoRenew, notes }
- *      Admins only.
+ *      Admins only. classRoomId "NONE" (or null) is a center-wide budget
+ *      with no classroom (client sheet 15, row 9).
  */
 export default async function handler(req, res) {
   try {
@@ -30,14 +31,17 @@ export default async function handler(req, res) {
       const budgets = await prisma.classroomBudget.findMany({
         where: {
           centerId,
-          ...(req.query.classRoomId ? { classRoomId: String(req.query.classRoomId) } : {}),
+          ...(req.query.classRoomId ? { classRoomId: req.query.classRoomId === "NONE" ? null : String(req.query.classRoomId) } : {}),
           startDate: { lte: dbDate(to) },
           endDate: { gte: dbDate(from) },
         },
         include: INCLUDE,
         orderBy: [{ classRoom: { name: "asc" } }, { startDate: "desc" }],
       });
-      return res.status(200).json({ budgets: budgets.map(serializeBudget), canManage: access.canManage, canSpend: access.canSpend });
+      // Expense categories already used at the center, for the category box (row 11).
+      const used = await prisma.budgetExpense.findMany({ where: { budget: { centerId } }, distinct: ["category"], select: { category: true } });
+      const categories = [...new Set([...EXPENSE_CATEGORIES, ...used.map((u) => u.category).filter(Boolean)])].sort((a, b) => a.localeCompare(b));
+      return res.status(200).json({ budgets: budgets.map(serializeBudget), categories, canManage: access.canManage, canSpend: access.canSpend });
     }
 
     if (req.method === "POST") {
@@ -47,16 +51,17 @@ export default async function handler(req, res) {
       if (!isDateKey(startDate)) return res.status(400).json({ error: "Choose a start date" });
       const amount = Number(allocatedAmount);
       if (allocatedAmount === "" || !Number.isFinite(amount) || amount < 0) return res.status(400).json({ error: "Enter the budget amount" });
-      const room = await prisma.classRoom.findFirst({ where: { id: String(classRoomId || ""), centerId }, select: { id: true } });
-      if (!room) return res.status(400).json({ error: "Choose a classroom" });
+      const noRoom = classRoomId === "NONE" || classRoomId === null;
+      const room = noRoom ? null : await prisma.classRoom.findFirst({ where: { id: String(classRoomId || ""), centerId }, select: { id: true } });
+      if (!noRoom && !room) return res.status(400).json({ error: "Choose a classroom, or No classroom" });
       const endDate = periodEnd(period, startDate);
-      if (await findOverlap(room.id, startDate, endDate)) {
-        return res.status(409).json({ error: "This classroom already has a budget for part of that period" });
+      if (await findOverlap(room?.id || null, startDate, endDate, null, centerId)) {
+        return res.status(409).json({ error: room ? "This classroom already has a budget for part of that period" : "The center already has a budget with no classroom for part of that period" });
       }
       const created = await prisma.classroomBudget.create({
         data: {
           centerId,
-          classRoomId: room.id,
+          classRoomId: room?.id || null,
           period,
           startDate: dbDate(startDate),
           endDate: dbDate(endDate),

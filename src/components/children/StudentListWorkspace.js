@@ -1,4 +1,5 @@
 import CenterFilter from "@/components/ui/CenterFilter";
+import useRememberedState from "@/hooks/useRememberedState";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { SkeletonTable } from "@/components/ui/Skeleton";
 import EmptyState from "@/components/ui/EmptyState";
@@ -215,9 +216,10 @@ export default function StudentListWorkspace({ Layout, profileHref = (id) => `/a
   const [error, setError] = useState("");
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [q, setQ] = useState("");
-  const [classroomFilter, setClassroomFilter] = useState("");
-  const [profileFlagFilter, setProfileFlagFilter] = useState("");
+  // Searches and filters survive going to a child and back (client sheet 10-29 (15), row 28).
+  const [q, setQ] = useRememberedState("students:q", "");
+  const [classroomFilter, setClassroomFilter] = useRememberedState("students:classroom", "");
+  const [profileFlagFilter, setProfileFlagFilter] = useRememberedState("students:profileFlag", "");
   const [flagStatusFilter, setFlagStatusFilter] = useState("open");
   const [flagChildFilter, setFlagChildFilter] = useState("");
   const [flagClassroomFilter, setFlagClassroomFilter] = useState("");
@@ -272,7 +274,7 @@ export default function StudentListWorkspace({ Layout, profileHref = (id) => `/a
   const [docReportType, setDocReportType] = useState("");
   const [docReportExpirationFrom, setDocReportExpirationFrom] = useState("");
   const [docReportExpirationTo, setDocReportExpirationTo] = useState("");
-  const [docReportFamily, setDocReportFamily] = useState("");
+  const [docReportFamily, setDocReportFamily] = useRememberedState("students:docFamily", "");
 
   const [stepsLoading, setStepsLoading] = useState(false);
   const [stepsError, setStepsError] = useState("");

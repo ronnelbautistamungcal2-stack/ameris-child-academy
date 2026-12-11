@@ -3,7 +3,7 @@ import { useCurriculumScope } from "@/components/curriculum/CurriculumScope";
 import CurriculumTabs from "@/components/curriculum/CurriculumTabs";
 import Skeleton from "@/components/ui/Skeleton";
 import { apiJson } from "@/lib/api";
-import { BEHAVIOR_TYPES, guideApi, typeLabel } from "@/lib/characterGuide";
+import { BEHAVIOR_TYPES, behaviorAges, behaviorFitsAges, guideApi, typeLabel } from "@/lib/characterGuide";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 // Admin Character Guide (client mockups 40-08..13): the Decision Trees tab
@@ -282,6 +282,8 @@ function DecisionTrees({ api, categories, onCategoriesChanged }) {
   const [rows, setRows] = useState(null);
   const [categoryId, setCategoryId] = useState("");
   const [type, setType] = useState("");
+  // Age column and filter (client sheet 10-29 (15), row 47); "ALL" = trees set for every age.
+  const [age, setAge] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(12);
@@ -294,7 +296,11 @@ function DecisionTrees({ api, categories, onCategoriesChanged }) {
       .catch((e) => setError(e.message || "Failed to load behaviors"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(() => setPage(1), [categoryId, type, search, pageSize]);
+  useEffect(() => setPage(1), [categoryId, type, age, search, pageSize]);
+  const ageOptions = useMemo(
+    () => [...new Set((rows || []).flatMap((r) => behaviorAges(r)))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+    [rows],
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -302,9 +308,10 @@ function DecisionTrees({ api, categories, onCategoriesChanged }) {
       (r) =>
         (!categoryId || r.categoryId === categoryId) &&
         (!type || r.type === type) &&
+        (!age || (age === "ALL" ? !behaviorAges(r).length : behaviorFitsAges(r, [age]))) &&
         (!q || r.name.toLowerCase().includes(q) || r.description.toLowerCase().includes(q)),
     );
-  }, [rows, categoryId, type, search]);
+  }, [rows, categoryId, type, age, search]);
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const shown = filtered.slice((page - 1) * pageSize, page * pageSize);
 
@@ -340,7 +347,7 @@ function DecisionTrees({ api, categories, onCategoriesChanged }) {
 
   return (
     <div className="space-y-3">
-      <div className="grid gap-3 md:grid-cols-[1fr_1fr_2fr_auto]">
+      <div className="grid gap-3 md:grid-cols-[1fr_1fr_1fr_2fr_auto]">
         <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} aria-label="Category" className={control}>
           <option value="">All Categories</option>
           {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -348,6 +355,11 @@ function DecisionTrees({ api, categories, onCategoriesChanged }) {
         <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Type" className={control}>
           <option value="">All Types</option>
           {BEHAVIOR_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+        </select>
+        <select value={age} onChange={(e) => setAge(e.target.value)} aria-label="Age" className={control}>
+          <option value="">All Ages</option>
+          <option value="ALL">Set for every age</option>
+          {ageOptions.map((a) => <option key={a} value={a}>{a}</option>)}
         </select>
         <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search behaviors..." aria-label="Search behaviors" className={control} />
         <button type="button" onClick={() => setEditing({})} className="rounded-lg bg-[#1d4ed8] px-5 py-2 text-sm font-bold text-white hover:bg-blue-800">+ Add Behavior</button>
@@ -363,6 +375,7 @@ function DecisionTrees({ api, categories, onCategoriesChanged }) {
                 <th className="px-3 py-2">Behavior Name</th>
                 <th className="px-3 py-2">Category</th>
                 <th className="px-3 py-2">Type</th>
+                <th className="px-3 py-2">Age</th>
                 <th className="px-3 py-2">Description</th>
                 <th className="px-3 py-2">Last Updated</th>
                 <th className="px-3 py-2 text-center">Actions</th>
@@ -377,6 +390,7 @@ function DecisionTrees({ api, categories, onCategoriesChanged }) {
                     </td>
                     <td className={`px-3 py-2 ${BLUE}`}>{r.category?.name}</td>
                     <td className={`px-3 py-2 ${BLUE}`}>{typeLabel(r.type)}</td>
+                    <td className={`px-3 py-2 ${BLUE}`}>{behaviorAges(r).length ? behaviorAges(r).join(", ") : "All ages"}</td>
                     <td className={`max-w-sm px-3 py-2 ${BLUE}`}>{r.description}</td>
                     <td className={`whitespace-nowrap px-3 py-2 ${BLUE}`}>{shortDate(r.updatedAt)}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-center text-lg">
@@ -387,7 +401,7 @@ function DecisionTrees({ api, categories, onCategoriesChanged }) {
                   </tr>
                 ))
               ) : (
-                <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-500">{rows.length ? "No behaviors match these filters." : "No behaviors yet. Use Add Behavior to build the first decision tree."}</td></tr>
+                <tr><td colSpan={7} className="px-4 py-8 text-center text-gray-500">{rows.length ? "No behaviors match these filters." : "No behaviors yet. Use Add Behavior to build the first decision tree."}</td></tr>
               )}
             </tbody>
           </table>

@@ -3,7 +3,9 @@ import { apiJson } from "@/lib/api";
 import { useEffect, useMemo, useState } from "react";
 
 // Menu Calendar (client sheet 10-29 (14), row 14): the planned menu for one
-// age group and month, laid out as a calendar to print and post.
+// age group and month, laid out as a calendar to print and post. With
+// served=true it is the Actual Meals Served calendar (client sheet 10-29 (15),
+// row 22): what the kitchen recorded as served, with a meal filter too.
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const pad = (n) => String(n).padStart(2, "0");
@@ -23,10 +25,11 @@ function monthWeeks(month) {
   return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
 }
 
-export default function MenuCalendarReport() {
+export default function MenuCalendarReport({ served = false }) {
   const { centers, centerId, setCenterId, centerName } = useReportCenters();
   const [month, setMonth] = useState(thisMonth);
   const [ageGroup, setAgeGroup] = useState("");
+  const [meal, setMeal] = useState("");
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
 
@@ -34,7 +37,7 @@ export default function MenuCalendarReport() {
     if (!centerId || !month) return;
     setError("");
     setData(null);
-    const qs = new URLSearchParams({ centerId, month, ...(ageGroup ? { ageGroup } : {}) });
+    const qs = new URLSearchParams({ centerId, month, ...(ageGroup ? { ageGroup } : {}), ...(meal ? { meal } : {}), ...(served ? { kind: "SERVED" } : {}) });
     apiJson(`/api/v1/reports/menu-calendar?${qs}`)
       .then((d) => {
         setData(d);
@@ -42,7 +45,7 @@ export default function MenuCalendarReport() {
       })
       .catch((e) => setError(e.message || "Failed to load the menu"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [centerId, month, ageGroup]);
+  }, [centerId, month, ageGroup, meal, served]);
 
   const weeks = useMemo(() => (data ? monthWeeks(data.month) : []), [data]);
   // Weekends show only when something is planned on one.
@@ -58,7 +61,7 @@ export default function MenuCalendarReport() {
 
   return (
     <div className="space-y-4">
-      <ReportControls title="Menu Calendar">
+      <ReportControls title={served ? "Actual Meals Served" : "Menu Calendar"}>
         <CenterSelect centers={centers} centerId={centerId} setCenterId={setCenterId} />
         <label className="block text-sm font-bold">
           Month
@@ -74,6 +77,17 @@ export default function MenuCalendarReport() {
             ))}
           </select>
         </label>
+        <label className="block text-sm font-bold">
+          Meal
+          <select value={meal} onChange={(e) => setMeal(e.target.value)} className={input} disabled={!data}>
+            <option value="">All meals</option>
+            {(data?.allMeals || []).map((m) => (
+              <option key={m.key} value={m.key}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </label>
       </ReportControls>
       {error ? <ReportMessage tone="red">{error}</ReportMessage> : null}
       {!centerId ? (
@@ -81,10 +95,12 @@ export default function MenuCalendarReport() {
       ) : !data ? (
         <ReportMessage>Loading…</ReportMessage>
       ) : (
-        <ReportSheet heading={centerName} title={`${monthLabel} Menu`} subtitle={groupLabel}>
+        <ReportSheet heading={centerName} title={served ? `${monthLabel} Meals Served` : `${monthLabel} Menu`} subtitle={[groupLabel, meal ? data.meals[0]?.label : ""].filter(Boolean).join(" · ")}>
           {empty ? (
             <p className="px-6 pb-4 text-sm text-gray-600 dark:text-gray-400">
-              Nothing is planned for {groupLabel} in {monthLabel}. Menus are set up under Program Setup &gt; Menus.
+              {served
+                ? `Nothing is recorded as served for ${groupLabel} in ${monthLabel}. The kitchen records it on Menus as Actually Served.`
+                : `Nothing is planned for ${groupLabel} in ${monthLabel}. Menus are set up under Program Setup > Menus.`}
             </p>
           ) : null}
           <table className="w-full min-w-[640px] table-fixed border-collapse text-xs">
@@ -126,7 +142,7 @@ export default function MenuCalendarReport() {
             </tbody>
           </table>
           <p className="px-6 py-2 text-xs text-gray-500 print:hidden">
-            Shows the planned menu, the one parents see. Choose an age group and month, then print.
+            {served ? "Shows what the kitchen recorded as actually served." : "Shows the planned menu, the one parents see."} Choose an age group, meal and month, then print.
           </p>
         </ReportSheet>
       )}

@@ -1,4 +1,5 @@
 import EnrollmentStatusModal from "@/components/children/EnrollmentStatusModal";
+import useRememberedState from "@/hooks/useRememberedState";
 import { ageInMonths } from "@/lib/ageUtils";
 import { apiJson } from "@/lib/api";
 import { getLinkedParentUsers } from "@/lib/child-parent-links";
@@ -264,9 +265,9 @@ export default function StudentListTable({ children, classes, centers = [], cent
 function StudentAttendance({ children, classes, centerId, onCheck, onMoveToday, savingId }) {
   const [open, setOpen] = useState(true);
   const [day, setDay] = useState(todayKey);
-  const [search, setSearch] = useState("");
-  const [classroom, setClassroom] = useState("");
-  const [status, setStatus] = useState("");
+  const [search, setSearch] = useRememberedState("attendance:search", "");
+  const [classroom, setClassroom] = useRememberedState("attendance:classroom", "");
+  const [status, setStatus] = useRememberedState("attendance:status", "");
   const [history, setHistory] = useState(null);
   const [moving, setMoving] = useState("");
   const isToday = day === todayKey();

@@ -1,5 +1,6 @@
 import MonthlyCalendar from "@/components/calendar/MonthlyCalendar";
 import Skeleton from "@/components/ui/Skeleton";
+import useRememberedState from "@/hooks/useRememberedState";
 import { apiJson } from "@/lib/api";
 import { toCalendarDay } from "@/lib/calendar";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -45,7 +46,8 @@ export default function StaffCalendarPanel({ centerId }) {
   const [calYear, setCalYear] = useState(now.getFullYear());
   const [calMonth, setCalMonth] = useState(now.getMonth());
   const [calData, setCalData] = useState(EMPTY_DATA);
-  const [filters, setFilters] = useState({ events: true, shifts: true, timeOff: true, birthdays: true });
+  // The ticked filters stay as they were left (client sheet 10-29 (15), row 26).
+  const [filters, setFilters] = useRememberedState("staff-calendar:filters", { events: true, shifts: true, timeOff: true, birthdays: true }, { storage: "local" });
   const [selectedDay, setSelectedDay] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");

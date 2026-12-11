@@ -1,6 +1,8 @@
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import MonthlyCalendar from "@/components/calendar/MonthlyCalendar";
+import useRememberedState from "@/hooks/useRememberedState";
 import { apiJson } from "@/lib/api";
+import { CALENDAR_KINDS } from "@/lib/calendarColors";
 import { EVENT_ROLE_OPTIONS, EVENT_STAFF_ROLES, eventRolesLabel, formatDateInputValue, toCalendarDay } from "@/lib/calendar";
 import { useEffect, useState, useCallback } from "react";
 
@@ -34,6 +36,7 @@ const SOURCE_BADGE = {
   shift: { bg: "#eff6ff", text: "#1d4ed8", border: "#bfdbfe", label: "Shift", icon: "\u23f0" },
   timeoff: { bg: "#ecfdf5", text: "#047857", border: "#a7f3d0", label: "Time Off", icon: "\ud83c\udfd6\ufe0f" },
   birthday: { bg: "#fdf2f8", text: "#be185d", border: "#fbcfe8", label: "Birthday", icon: "\ud83c\udf82" },
+  studentBirthday: { bg: "#fffbeb", text: "#b45309", border: "#fde68a", label: "Student Birthday", icon: "\ud83e\uddd2" },
 };
 
 const SHIFT_POSITIONS = ["Teacher", "Assistant Teacher", "Lead Teacher", "Substitute", "Admin Staff", "Other"];
@@ -44,7 +47,8 @@ const FILTER_ITEMS = [
   { key: "events", label: "Events", color: "#6366f1", lightBg: "#eef2ff", icon: "\ud83d\udcc5" },
   { key: "shifts", label: "Shifts", color: "#3b82f6", lightBg: "#eff6ff", icon: "\u23f0" },
   { key: "timeOff", label: "Time Off", color: "#10b981", lightBg: "#ecfdf5", icon: "\ud83c\udfd6\ufe0f" },
-  { key: "birthdays", label: "Birthdays", color: "#db2777", lightBg: "#fdf2f8", icon: "\ud83c\udf82" },
+  { key: "birthdays", label: "Staff Birthdays", color: "#db2777", lightBg: "#fdf2f8", icon: "\ud83c\udf82" },
+  { key: "studentBirthdays", label: "Student Birthdays", color: "#b45309", lightBg: "#fffbeb", icon: "\ud83e\uddd2" },
 ];
 
 function toDateInput(value, options = {}) {
@@ -113,8 +117,13 @@ export default function CenterCalendar({ Layout, canManage = false, eyebrow = "C
   const [centerId, setCenterId] = useState("");
   const [calYear, setCalYear] = useState(new Date().getFullYear());
   const [calMonth, setCalMonth] = useState(new Date().getMonth());
-  const [calData, setCalData] = useState({ events: [], shifts: [], timeOff: [], pendingTimeOff: [], birthdays: [] });
-  const [filters, setFilters] = useState({ events: true, shifts: true, timeOff: true, birthdays: true });
+  const [calData, setCalData] = useState({ events: [], shifts: [], timeOff: [], pendingTimeOff: [], birthdays: [], studentBirthdays: [] });
+  // The ticked filters stay as they were left (client sheet 10-29 (15), row 26).
+  const [filters, setFilters] = useRememberedState(
+    "center-calendar:filters",
+    { events: true, shifts: true, timeOff: true, birthdays: true, studentBirthdays: true },
+    { storage: "local" },
+  );
   const [selectedDay, setSelectedDay] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [editingEvent, setEditingEvent] = useState(null);
@@ -208,6 +217,18 @@ export default function CenterCalendar({ Layout, canManage = false, eyebrow = "C
       for (const b of calData.birthdays) {
         items.push({
           id: b.id, _source: "birthday", type: "Birthday", status: "ACTIVE",
+          startDate: b.date, endDate: b.date, allDay: true,
+          user: b.user,
+          label: `${b.user?.name || "\u2014"}'s Birthday`,
+          _raw: { ...b, allDay: true },
+        });
+      }
+    }
+    // Children's birthdays (client sheet 10-29 (15), row 24).
+    if (filters.studentBirthdays && calData.studentBirthdays) {
+      for (const b of calData.studentBirthdays) {
+        items.push({
+          id: b.id, _source: "studentBirthday", type: "Birthday", status: "ACTIVE",
           startDate: b.date, endDate: b.date, allDay: true,
           user: b.user,
           label: `${b.user?.name || "\u2014"}'s Birthday`,
@@ -386,6 +407,7 @@ export default function CenterCalendar({ Layout, canManage = false, eyebrow = "C
     timeOff: (calData.timeOff || []).length,
     pendingTimeOff: (calData.pendingTimeOff || []).length,
     birthdays: (calData.birthdays || []).length,
+    studentBirthdays: (calData.studentBirthdays || []).length,
   };
 
   function jumpToToday() {
@@ -569,7 +591,7 @@ export default function CenterCalendar({ Layout, canManage = false, eyebrow = "C
           <span style={{ fontSize: 12, fontWeight: 700, color: "var(--admin-text-faint)", marginRight: 4 }}>
             Filters
           </span>
-          {FILTER_ITEMS.map(f => {
+          {FILTER_ITEMS.filter(f => f.key !== "studentBirthdays" || Array.isArray(calData.studentBirthdays)).map(f => {
             const active = filters[f.key];
             const count = counts[f.key];
             return (
@@ -1019,6 +1041,7 @@ export default function CenterCalendar({ Layout, canManage = false, eyebrow = "C
                 )}
               </div>
               <MonthlyCalendar
+                legendKinds={Object.keys(CALENDAR_KINDS).filter((kind) => kind !== "studentBirthday" || Array.isArray(calData.studentBirthdays))}
                 year={calYear}
                 month={calMonth}
                 events={normalizedEvents}
@@ -1189,6 +1212,11 @@ export default function CenterCalendar({ Layout, canManage = false, eyebrow = "C
                         {item._source === "timeoff" && item._raw.reason && (
                           <div style={{ fontSize: 12, color: "var(--admin-text-muted)", marginTop: 6, lineHeight: 1.4 }}>
                             {item._raw.reason}
+                          </div>
+                        )}
+                        {item._source === "studentBirthday" && (
+                          <div style={{ fontSize: 12, color: "var(--admin-text-muted)", marginTop: 6 }}>
+                            <span style={{ fontWeight: 600 }}>Turning:</span> {item._raw.age}{item._raw.classRoom?.name ? ` \u2022 ${item._raw.classRoom.name}` : ""}
                           </div>
                         )}
                         {item._source === "birthday" && Number.isFinite(item._raw?.age) && (

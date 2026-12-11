@@ -3,7 +3,7 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import Skeleton from "@/components/ui/Skeleton";
 import useSyncedCenterId from "@/hooks/useSyncedCenterId";
 import { apiJson } from "@/lib/api";
-import { BUDGET_PERIODS } from "@/lib/budgetPeriods";
+import { BUDGET_PERIODS, EXPENSE_CATEGORIES } from "@/lib/budgetPeriods";
 import { useCallback, useEffect, useState } from "react";
 
 // Classroom Budgets for admins and coaches (client requests 2026-10-02 and
@@ -14,7 +14,6 @@ import { useCallback, useEffect, useState } from "react";
 const NAVY = "text-[#0b2a5b] dark:text-blue-100";
 const control = "mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800";
 const card = "rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-900";
-const EXPENSE_CATEGORIES = ["Supplies", "Materials", "Equipment", "Food", "Other"];
 const PERIOD_NOUN = { WEEK: "week", MONTH: "month", QUARTER: "quarter", YEAR: "year" };
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -39,7 +38,7 @@ export default function ClassroomBudgetsWorkspace() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [budgetDialog, setBudgetDialog] = useState(null); // {} new, or a budget to edit
-  const [expenseFor, setExpenseFor] = useState(null);
+  const [expenseFor, setExpenseFor] = useState(null); // { budget, expense? }
   const [confirm, setConfirm] = useState(null); // { kind: "budget"|"expense", budget, expense? }
 
   useSyncedCenterId(centerId, setCenterId, centers);
@@ -110,6 +109,7 @@ export default function ClassroomBudgetsWorkspace() {
             Classroom
             <select value={classRoomId} onChange={(e) => setClassRoomId(e.target.value)} className={`${control} w-48`}>
               <option value="">All classrooms</option>
+              <option value="NONE">No classroom</option>
               {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
@@ -137,7 +137,8 @@ export default function ClassroomBudgetsWorkspace() {
             budget={b}
             canManage={canManage}
             canSpend={data.canSpend}
-            onAddExpense={() => setExpenseFor(b)}
+            onAddExpense={() => setExpenseFor({ budget: b })}
+            onEditExpense={(expense) => setExpenseFor({ budget: b, expense })}
             onEdit={() => setBudgetDialog(b)}
             onDelete={() => setConfirm({ kind: "budget", budget: b })}
             onDeleteExpense={(expense) => setConfirm({ kind: "expense", budget: b, expense })}
@@ -159,7 +160,9 @@ export default function ClassroomBudgetsWorkspace() {
       ) : null}
       {expenseFor ? (
         <ExpenseDialog
-          budget={expenseFor}
+          budget={expenseFor.budget}
+          expense={expenseFor.expense || null}
+          categories={data?.categories || EXPENSE_CATEGORIES}
           onClose={() => setExpenseFor(null)}
           onSaved={async () => {
             setExpenseFor(null);
@@ -172,7 +175,7 @@ export default function ClassroomBudgetsWorkspace() {
         title={confirm?.kind === "budget" ? "Delete budget?" : "Delete expense?"}
         message={
           confirm?.kind === "budget"
-            ? `The ${confirm.budget.classRoom?.name || "classroom"} budget for ${fmt(confirm.budget.startDate)} – ${fmt(confirm.budget.endDate)} and its expenses will be removed.`
+            ? `The ${confirm.budget.classRoom?.name || "no-classroom"} budget for ${fmt(confirm.budget.startDate)} – ${fmt(confirm.budget.endDate)} and its expenses will be removed.`
             : `"${confirm?.expense?.description}" will be removed.`
         }
         confirmLabel="Delete"
@@ -184,7 +187,7 @@ export default function ClassroomBudgetsWorkspace() {
   );
 }
 
-function BudgetCard({ budget: b, canManage, canSpend, onAddExpense, onEdit, onDelete, onDeleteExpense }) {
+function BudgetCard({ budget: b, canManage, canSpend, onAddExpense, onEditExpense, onEdit, onDelete, onDeleteExpense }) {
   const pct = b.allocatedAmount > 0 ? Math.min(100, Math.round((b.spent / b.allocatedAmount) * 100)) : 0;
   const bar = pct > 90 ? "bg-red-500" : pct > 70 ? "bg-amber-500" : "bg-emerald-500";
   const periodLabel = BUDGET_PERIODS.find((p) => p.value === b.period)?.label || "Monthly";
@@ -192,7 +195,7 @@ function BudgetCard({ budget: b, canManage, canSpend, onAddExpense, onEdit, onDe
     <div className={card}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className={`text-lg font-black ${NAVY}`}>{b.classRoom?.name || "Classroom"}</div>
+          <div className={`text-lg font-black ${NAVY}`}>{b.classRoom?.name || "No classroom (whole center)"}</div>
           <div className="text-sm text-gray-600 dark:text-gray-400">
             {periodLabel} · {fmt(b.startDate)} – {fmt(b.endDate)}
             {b.autoRenew ? <span className="ml-2 rounded-md bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-800">Renews every {PERIOD_NOUN[b.period]}</span> : null}
@@ -230,7 +233,7 @@ function BudgetCard({ budget: b, canManage, canSpend, onAddExpense, onEdit, onDe
         <div className="mt-4 overflow-x-auto">
           <table className="min-w-full text-sm">
             <thead className="bg-blue-50 text-left text-[#0b2a5b] dark:bg-gray-800 dark:text-blue-100">
-              <tr>{["Description", "Amount", "Date", "Category", "Entered By", ""].map((h) => <th key={h} className="px-3 py-2 font-bold">{h}</th>)}</tr>
+              <tr>{["Description", "Amount", "Date", "Category", "Receipt", "Entered By", ""].map((h) => <th key={h} className="px-3 py-2 font-bold">{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
               {b.expenses.map((e) => (
@@ -239,9 +242,21 @@ function BudgetCard({ budget: b, canManage, canSpend, onAddExpense, onEdit, onDe
                   <td className="px-3 py-2">{money(e.amount)}</td>
                   <td className="px-3 py-2">{fmt(new Date(e.date).toISOString())}</td>
                   <td className="px-3 py-2">{e.category}</td>
+                  <td className="px-3 py-2">
+                    {e.receipt ? (
+                      <a href={e.receipt} target="_blank" rel="noreferrer" className="font-semibold text-blue-700 hover:underline">{e.receiptFileName || "View"}</a>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                   <td className="px-3 py-2">{e.recordedBy?.name || "—"}</td>
                   <td className="px-3 py-2 text-right">
-                    {canSpend ? <button type="button" onClick={() => onDeleteExpense(e)} className="text-xs font-semibold text-red-600 hover:underline">Delete</button> : null}
+                    {canSpend ? (
+                      <span className="inline-flex gap-3">
+                        <button type="button" onClick={() => onEditExpense(e)} className="text-xs font-semibold text-blue-700 hover:underline">Edit</button>
+                        <button type="button" onClick={() => onDeleteExpense(e)} className="text-xs font-semibold text-red-600 hover:underline">Delete</button>
+                      </span>
+                    ) : null}
                   </td>
                 </tr>
               ))}
@@ -256,7 +271,7 @@ function BudgetCard({ budget: b, canManage, canSpend, onAddExpense, onEdit, onDe
 function BudgetDialog({ centerId, classes, budget, onClose, onSaved }) {
   const isEdit = Boolean(budget);
   const [form, setForm] = useState(() => ({
-    classRoomId: budget?.classRoomId || "",
+    classRoomId: budget ? budget.classRoomId || "NONE" : "",
     allocatedAmount: budget?.allocatedAmount ?? "",
     period: budget?.period || "MONTH",
     startDate: budget?.startDate || `${todayKey().slice(0, 7)}-01`,
@@ -306,6 +321,7 @@ function BudgetDialog({ centerId, classes, budget, onClose, onSaved }) {
             Classroom
             <select value={form.classRoomId} onChange={(e) => set({ classRoomId: e.target.value })} disabled={isEdit} className={control}>
               <option value="">Select a classroom...</option>
+              <option value="NONE">No classroom (whole center)</option>
               {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
@@ -342,40 +358,75 @@ function BudgetDialog({ centerId, classes, budget, onClose, onSaved }) {
   );
 }
 
-function ExpenseDialog({ budget, onClose, onSaved }) {
-  const [form, setForm] = useState({ description: "", amount: "", date: todayKey(), category: "Supplies" });
+/** Add or edit an expense, with an optional receipt (client sheet 15, rows 10-12). */
+function ExpenseDialog({ budget, expense, categories, onClose, onSaved }) {
+  const isEdit = Boolean(expense);
+  const [form, setForm] = useState(() => ({
+    description: expense?.description || "",
+    amount: expense?.amount ?? "",
+    date: expense ? new Date(expense.date).toISOString().slice(0, 10) : todayKey(),
+    category: expense?.category || "Supplies",
+    receipt: expense?.receipt || null,
+    receiptFileName: expense?.receiptFileName || null,
+  }));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+
+  async function attach(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > 25 * 1024 * 1024) return setError("Receipts must be 25MB or smaller.");
+    setUploading(true);
+    setError("");
+    try {
+      const dataBase64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+        reader.onerror = () => reject(new Error("Could not read that file."));
+        reader.readAsDataURL(file);
+      });
+      const result = await apiJson("/api/v1/uploads", { method: "POST", body: JSON.stringify({ filename: file.name, mimeType: file.type, dataBase64 }) });
+      set({ receipt: result.url, receiptFileName: file.name });
+    } catch (e) {
+      setError(e.message || "Could not upload the receipt.");
+    } finally {
+      setUploading(false);
+    }
+  }
 
   async function save() {
     setSaving(true);
     setError("");
     try {
-      await apiJson(`/api/v1/classroom-budgets/${budget.id}/expenses`, { method: "POST", body: JSON.stringify(form) });
+      const url = isEdit ? `/api/v1/classroom-budgets/${budget.id}/expenses/${expense.id}` : `/api/v1/classroom-budgets/${budget.id}/expenses`;
+      await apiJson(url, { method: isEdit ? "PUT" : "POST", body: JSON.stringify(form) });
       await onSaved();
     } catch (e) {
-      setError(e.message || "Failed to add the expense");
+      setError(e.message || "Failed to save the expense");
       setSaving(false);
     }
   }
 
+  const listId = `expense-categories-${budget.id}`;
   return (
     <Modal
-      title="Add Expense"
-      label={`Add expense to ${budget.classRoom?.name || "classroom"}`}
+      title={isEdit ? "Edit Expense" : "Add Expense"}
+      label={`${isEdit ? "Edit" : "Add"} expense for ${budget.classRoom?.name || "no classroom"}`}
       onClose={onClose}
       footer={
         <>
           <button type="button" onClick={onClose} className="rounded-lg border border-gray-300 px-5 py-2 text-sm font-bold">Cancel</button>
-          <button type="button" onClick={save} disabled={saving} className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60">
-            {saving ? "Saving..." : "Add Expense"}
+          <button type="button" onClick={save} disabled={saving || uploading} className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60">
+            {saving ? "Saving..." : isEdit ? "Save Expense" : "Add Expense"}
           </button>
         </>
       }
     >
       <div className="space-y-3">
-        <p className="text-sm text-gray-600 dark:text-gray-400">{budget.classRoom?.name} · {fmt(budget.startDate)} – {fmt(budget.endDate)}</p>
+        <p className="text-sm text-gray-600 dark:text-gray-400">{budget.classRoom?.name || "No classroom (whole center)"} · {fmt(budget.startDate)} – {fmt(budget.endDate)}</p>
         {error ? <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div> : null}
         <label className="block text-sm font-bold">
           Description
@@ -392,10 +443,27 @@ function ExpenseDialog({ budget, onClose, onSaved }) {
           </label>
           <label className="block text-sm font-bold">
             Category
-            <select value={form.category} onChange={(e) => set({ category: e.target.value })} className={control}>
-              {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
+            {/* Pick one used before or type a new one (row 11). */}
+            <input list={listId} value={form.category} onChange={(e) => set({ category: e.target.value })} placeholder="Type or pick a category" maxLength={60} className={control} />
+            <datalist id={listId}>
+              {categories.map((c) => <option key={c} value={c} />)}
+            </datalist>
           </label>
+        </div>
+        <div className="text-sm font-bold">
+          Receipt
+          <div className="mt-1 flex flex-wrap items-center gap-3">
+            {form.receipt ? (
+              <>
+                <a href={form.receipt} target="_blank" rel="noreferrer" className="font-semibold text-blue-700 hover:underline">{form.receiptFileName || "View receipt"}</a>
+                <button type="button" onClick={() => set({ receipt: null, receiptFileName: null })} className="text-xs font-semibold text-red-600 hover:underline">Remove</button>
+              </>
+            ) : null}
+            <label className="cursor-pointer rounded-lg border border-blue-300 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-50">
+              {uploading ? "Uploading..." : form.receipt ? "Replace" : "Attach a receipt"}
+              <input type="file" accept="image/*,application/pdf" onChange={attach} disabled={uploading} className="hidden" />
+            </label>
+          </div>
         </div>
       </div>
     </Modal>

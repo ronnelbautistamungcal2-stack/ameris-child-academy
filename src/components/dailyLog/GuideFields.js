@@ -1,5 +1,5 @@
 import { apiJson } from "@/lib/api";
-import { CHARACTER_HIGHLIGHT, COURSE_CORRECTION, behaviorFitsAges, levelOfBranch, offenseLabel } from "@/lib/characterGuide";
+import { CHARACTER_HIGHLIGHT, COURSE_CORRECTION, behaviorAges, behaviorFitsAges, levelOfBranch, offenseLabel } from "@/lib/characterGuide";
 import { CHARACTER_HIGHLIGHT_TYPE_OPTIONS, IPP_REQUEST_FIELDS } from "@/lib/dailyLogOptions";
 import { useEffect, useMemo, useState } from "react";
 
@@ -23,8 +23,9 @@ export const IPP_AREAS = [
   "Other",
 ];
 
-export const EMPTY_COURSE_CORRECTION = { categoryId: "", behaviorId: "", branchId: "", offenseIndex: 0, location: "" };
-export const EMPTY_CHARACTER_HIGHLIGHT = { categoryId: "", behaviorId: "", branchId: "", reward: "", legacyType: "BROTHERS_KEEPER" };
+// age "" = the ages of the picked children's classrooms.
+export const EMPTY_COURSE_CORRECTION = { age: "", categoryId: "", behaviorId: "", branchId: "", offenseIndex: 0, location: "" };
+export const EMPTY_CHARACTER_HIGHLIGHT = { age: "", categoryId: "", behaviorId: "", branchId: "", reward: "", legacyType: "BROTHERS_KEEPER" };
 export const EMPTY_IPP = { mode: "REQUEST", primaryConcern: "", areaOfConcern: "", previousSupports: "", strengths: "", planId: "", goalId: "", tactic: "", tacticOther: "", observation: "" };
 
 /**
@@ -44,12 +45,40 @@ export function useCourseCorrectionGuide(ages = [], type = COURSE_CORRECTION) {
       .then((rows) => setBehaviors(Array.isArray(rows) ? rows : []))
       .catch((e) => setError(e.message || "Failed to load the Character Guide"));
   }, [type]);
-  const categories = useMemo(() => {
-    const byId = new Map();
-    for (const b of behaviors || []) if (b.category) byId.set(b.category.id, b.category);
-    return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [behaviors]);
-  return { behaviors, categories, error };
+  const categories = useMemo(() => categoriesOf(behaviors), [behaviors]);
+  // Every age the guide's behaviors are for, for the Age dropdown (client sheet 15, rows 43-44).
+  const ageOptions = useMemo(
+    () => [...new Set((allBehaviors || []).flatMap((b) => behaviorAges(b)))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+    [allBehaviors],
+  );
+  return { behaviors, allBehaviors, categories, ages: ageOptions, error };
+}
+
+function categoriesOf(behaviors) {
+  const byId = new Map();
+  for (const b of behaviors || []) if (b.category) byId.set(b.category.id, b.category);
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The behaviors and types for the age picked in the Age dropdown (or the classroom ages). */
+function guideForAge(guide, age) {
+  if (!age || !guide.allBehaviors) return guide;
+  const behaviors = guide.allBehaviors.filter((b) => behaviorFitsAges(b, [age]));
+  return { ...guide, behaviors, categories: categoriesOf(behaviors) };
+}
+
+/** The Age dropdown in front of Type (client sheet 10-29 (15), rows 43-44). */
+function AgeSelect({ value, ages, onChange, label }) {
+  if (!ages?.length) return null;
+  return (
+    <label className="block">
+      <div className={labelText}>Age</div>
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={control}>
+        <option value="">Classroom&apos;s age</option>
+        {ages.map((a) => <option key={a} value={a}>{a}</option>)}
+      </select>
+    </label>
+  );
 }
 
 /** Details for a Course Correction entry, or throws with what is missing. */
@@ -76,7 +105,8 @@ export function courseCorrectionDetails(value, behaviors) {
   };
 }
 
-export function CourseCorrectionFields({ value, onChange, guide }) {
+export function CourseCorrectionFields({ value, onChange, guide: fullGuide }) {
+  const guide = guideForAge(fullGuide, value.age);
   const { behaviors, categories, error } = guide;
   const set = (patch) => onChange({ ...value, ...patch });
   const inCategory = (behaviors || []).filter((b) => b.categoryId === value.categoryId);
@@ -87,11 +117,12 @@ export function CourseCorrectionFields({ value, onChange, guide }) {
   const steps = offenses[value.offenseIndex]?.steps || [];
 
   if (error) return <div className="text-sm text-red-700 sm:col-span-2">{error}</div>;
-  if (behaviors && !behaviors.length) {
+  if (fullGuide.allBehaviors && !fullGuide.allBehaviors.length) {
     return <div className="text-sm text-amber-800 sm:col-span-2">No Course Correction behaviors are in the Character Guide yet. Ask an admin to add them.</div>;
   }
   return (
     <>
+      <AgeSelect value={value.age || ""} ages={fullGuide.ages} label="Course correction age" onChange={(age) => set({ age, categoryId: "", behaviorId: "", branchId: "", offenseIndex: 0 })} />
       <label className="block">
         <div className={labelText}>Type</div>
         <select aria-label="Course correction type" value={value.categoryId} onChange={(e) => set({ categoryId: e.target.value, behaviorId: "", branchId: "", offenseIndex: 0 })} className={control}>
@@ -176,12 +207,13 @@ export function characterHighlightDetails(value, behaviors) {
   };
 }
 
-export function CharacterHighlightFields({ value, onChange, guide }) {
+export function CharacterHighlightFields({ value, onChange, guide: fullGuide }) {
+  const guide = guideForAge(fullGuide, value.age);
   const { behaviors, categories, error } = guide;
   const set = (patch) => onChange({ ...value, ...patch });
   if (error) return <div className="text-sm text-red-700 sm:col-span-2">{error}</div>;
   if (!behaviors) return <div className="text-sm text-gray-500 sm:col-span-2">Loading the Character Guide...</div>;
-  if (!behaviors.length) {
+  if (!fullGuide.allBehaviors?.length) {
     return (
       <label className="block">
         <div className={labelText}>Type</div>
@@ -198,6 +230,7 @@ export function CharacterHighlightFields({ value, onChange, guide }) {
   const rewards = branch?.rewards || [];
   return (
     <>
+      <AgeSelect value={value.age || ""} ages={fullGuide.ages} label="Character highlight age" onChange={(age) => set({ age, categoryId: "", behaviorId: "", branchId: "", reward: "" })} />
       <label className="block">
         <div className={labelText}>Type</div>
         <select aria-label="Character highlight type" value={value.categoryId} onChange={(e) => set({ categoryId: e.target.value, behaviorId: "", branchId: "", reward: "" })} className={control}>

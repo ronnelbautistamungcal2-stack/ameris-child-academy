@@ -1,5 +1,5 @@
 import { getSession } from "@/lib/auth";
-import { budgetAccess } from "@/lib/classroomBudgets";
+import { budgetAccess, cleanCategory } from "@/lib/classroomBudgets";
 import prisma from "@/lib/prisma";
 
 /**
@@ -29,8 +29,12 @@ export default async function handler(req, res) {
         if (!Number.isFinite(value) || value <= 0) return res.status(400).json({ error: "Enter the amount" });
         data.amount = value;
       }
-      if (date !== undefined) data.date = new Date(date);
-      if (category !== undefined) data.category = category;
+      if (date !== undefined) {
+        if (!date || Number.isNaN(new Date(date).getTime())) return res.status(400).json({ error: "Choose the date" });
+        data.date = new Date(date);
+      }
+      if (data.description === "") return res.status(400).json({ error: "Enter a description" });
+      if (category !== undefined) data.category = cleanCategory(category);
       if (receipt !== undefined) data.receipt = receipt;
       if (receiptFileName !== undefined) data.receiptFileName = receiptFileName;
       const updated = await prisma.budgetExpense.update({ where: { id: expense.id }, data, include: { recordedBy: { select: { name: true } } } });

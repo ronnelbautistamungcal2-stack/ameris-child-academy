@@ -257,6 +257,10 @@ model User {
   createdTeacherRecords              TeacherRecord[]                     @relation("TeacherRecordsCreated")
   notifications                      Notification[]                      @relation("NotificationsReceived")
   notificationPreferences            NotificationPreference[]            @relation("NotificationPreferences")
+  // A parent's Daily Log notification topics, { naps: false, ... } (client
+  // sheet 10-29 (15), row 34); missing keys use the defaults in
+  // src/lib/parentNotificationTopics.js.
+  notificationTopics                 Json?
   behaviorPlansCreated               BehaviorPlan[]                      @relation("BehaviorPlansCreated")
   behaviorPlansClosed                BehaviorPlan[]                      @relation("BehaviorPlansClosedBy")
   performanceSnapshots               TeacherPerformanceSnapshot[]        @relation("TeacherPerformanceSnapshots")
@@ -2027,8 +2031,9 @@ model TrainingProgress {
 
 model ClassroomBudget {
   id              String          @id @default(uuid())
-  classRoom       ClassRoom       @relation(fields: [classRoomId], references: [id], onDelete: Cascade)
-  classRoomId     String
+  // No classroom = a center-wide budget (client sheet 15, row 9).
+  classRoom       ClassRoom?      @relation(fields: [classRoomId], references: [id], onDelete: Cascade)
+  classRoomId     String?
   center          Center          @relation(fields: [centerId], references: [id], onDelete: Cascade)
   centerId        String
   // Budget period (client 2026-10-02): WEEK, MONTH, QUARTER or YEAR from

@@ -1,5 +1,5 @@
 import { getSession } from "@/lib/auth";
-import { budgetAccess } from "@/lib/classroomBudgets";
+import { budgetAccess, cleanCategory } from "@/lib/classroomBudgets";
 import prisma from "@/lib/prisma";
 
 /** POST /api/v1/classroom-budgets/:id/expenses { description, amount, date, category, receipt?, receiptFileName? }  (admins and coaches) */
@@ -28,7 +28,7 @@ export default async function handler(req, res) {
         description: String(description).trim().slice(0, 300),
         amount: value,
         date: new Date(date),
-        category: category || "Other",
+        category: cleanCategory(category),
         receipt: receipt || null,
         receiptFileName: receiptFileName || null,
         recordedById: session.user.id,

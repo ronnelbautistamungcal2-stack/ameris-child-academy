@@ -1,6 +1,7 @@
 import { getSession } from "@/lib/auth";
 import { accountIdForUser, isGlobalAdmin } from "@/lib/subscriberAccounts";
 import prisma from "@/lib/prisma";
+import { EMPLOYED_WHERE } from "@/lib/employment";
 import { userRoles } from "@/lib/roles";
 
 export default async function handler(req, res) {
@@ -27,7 +28,13 @@ export default async function handler(req, res) {
     : [];
   const users = await prisma.user.findMany({
     where: {
-      AND: accountScope,
+      // Staff who left (or are switched off) can't be messaged; a former
+      // employee who is also a parent still can (client sheet 10-29 (15)).
+      AND: [
+        ...accountScope,
+        { disabled: false },
+        { OR: [EMPLOYED_WHERE, { role: "PARENT" }, { roles: { has: "PARENT" } }] },
+      ],
       OR: [
         { name: { contains: search, mode: "insensitive" } },
         { email: { contains: search, mode: "insensitive" } },

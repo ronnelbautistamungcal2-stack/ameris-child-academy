@@ -1,6 +1,7 @@
 import { getSession, hasAccessToCenter } from "@/lib/auth";
 import { eventRoleWhere } from "@/lib/calendar";
 import prisma from "@/lib/prisma";
+import { EMPLOYED_WHERE } from "@/lib/employment";
 import { EMPLOYEE_ROLES, isEmployeeRole, isSelfServiceEmployeeRole } from "@/lib/roles";
 
 function isLeapYear(year) {
@@ -151,6 +152,9 @@ async function handleGet(req, res, session) {
       where: {
         centers: { some: { centerId } },
         dob: { not: null },
+        // Staff who left don't show (client sheet 10-29 (15)).
+        ...EMPLOYED_WHERE,
+        disabled: false,
         OR: [
           { role: { in: EMPLOYEE_ROLES } },
           { roles: { hasSome: EMPLOYEE_ROLES } },

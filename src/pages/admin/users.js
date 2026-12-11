@@ -18,6 +18,10 @@ const ROLE_CONFIG = {
   STUDENT_SUPPORT: { color: "#0d9488", bg: "#f0fdfa", darkBg: "rgba(13,148,136,0.18)", label: "Student Support", icon: "briefcase" },
   PARENT: { color: "#059669", bg: "#ecfdf5", darkBg: "rgba(5,150,105,0.18)", label: "Parent", icon: "heart" },
   COACH: { color: "#d97706", bg: "#fffbeb", darkBg: "rgba(217,119,6,0.18)", label: "Coach", icon: "star" },
+  // Without these, Bus Driver and Global Administrator fell back to the
+  // Parent badge, so some users showed "Parent" twice (client sheet 10-29 (15)).
+  BUS_DRIVER: { color: "#b45309", bg: "#fef3c7", darkBg: "rgba(180,83,9,0.18)", label: "Bus Driver", icon: "briefcase" },
+  GLOBAL_ADMIN: { color: "#be185d", bg: "#fdf2f8", darkBg: "rgba(190,24,93,0.18)", label: "Global Administrator", icon: "shield" },
 };
 
 const PAGE_SIZE = 15;

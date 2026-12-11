@@ -45,14 +45,9 @@ export default function AdminCharacterGuide() {
         {global ? (
           <p className={`text-sm ${BLUE}`}>Centers copy this guide with Copy from Ameris Solutions on their Character Guide page, and copy again to bring in your changes.</p>
         ) : null}
-        {global ? (
-          <FillFromAmeris
-            onFilled={async () => {
-              await loadCategories();
-              setVersion((v) => v + 1);
-            }}
-          />
-        ) : (
+        {/* The Global guide no longer offers "Copy from Ameris Academy" (client
+            sheet 10-29 (15)); centers keep "Copy from Ameris Solutions". */}
+        {global ? null : (
           <ImportAmerisGuide
             onImported={async () => {
               await loadCategories();

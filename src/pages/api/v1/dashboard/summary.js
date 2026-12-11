@@ -8,6 +8,7 @@ import { MEALS } from "@/lib/menuPlan";
 import prisma from "@/lib/prisma";
 import { EMPLOYEE_ROLES, hasAnyRole } from "@/lib/roles";
 import { SOP_STATUSES, goalStatus, levelForStatus } from "@/lib/sop";
+import { ACTIVE_TEACHER_LINK } from "@/lib/employment";
 
 // Role dashboards (client mockups 03-Dashboards, Phase 7): the numbers and
 // lists for the Admin, Coach, Kitchen and Student Support dashboards. Each
@@ -60,7 +61,7 @@ async function attendanceSnapshot(centerId, day) {
     prisma.attendance.findMany({ where: { centerId, day }, select: { childId: true, classRoomId: true, checkedInAt: true, checkedOutAt: true } }),
     prisma.classRoom.findMany({
       where: { centerId },
-      select: { id: true, name: true, capacity: true, _count: { select: { children: true } }, teachers: { select: { teacher: { select: { id: true, name: true, email: true } } } } },
+      select: { id: true, name: true, capacity: true, _count: { select: { children: true } }, teachers: { where: ACTIVE_TEACHER_LINK, select: { teacher: { select: { id: true, name: true, email: true } } } } },
       orderBy: { name: "asc" },
     }),
     prisma.user.findMany({
@@ -175,7 +176,7 @@ async function supportView(centerId, today) {
     }),
     prisma.behaviorPlan.findMany({
       where: { childId: { in: ids }, status: { in: CURRENT_IPP_STATUSES } },
-      select: { id: true, childId: true, title: true, focusArea: true, startDate: true, reviewSchedule: true },
+      select: { id: true, childId: true, title: true, focusArea: true, startDate: true, reviewSchedule: true, reviewDate: true },
       orderBy: { startDate: "desc" },
     }),
   ]);
@@ -205,7 +206,7 @@ async function supportView(centerId, today) {
   const ipps = plans
     .filter((p) => byId[p.childId])
     .map((p) => {
-      const review = nextReviewDate(p.startDate, p.reviewSchedule, today);
+      const review = nextReviewDate(p.startDate, p.reviewSchedule, today, p.reviewDate);
       return { ...row(byId[p.childId]), planId: p.id, focus: p.focusArea || p.title, reviewDate: review ? dayKey(new Date(review)) : null };
     });
   return { alerts, ipps };

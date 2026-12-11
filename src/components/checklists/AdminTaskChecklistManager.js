@@ -701,6 +701,9 @@ export default function AdminTaskChecklistManager({ centerId }) {
       <div className="rounded-2xl border border-gray-200 bg-white p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div className="flex flex-wrap items-end gap-3">
+            {/* While the form is open its own Cancel (on the right) closes it;
+                the "+ Cancel" here was a second one (client sheet 10-29 (15)). */}
+            {showCreate ? null : (
             <button
               type="button"
               onClick={() => (showCreate ? closeForm() : openCreate())}
@@ -714,6 +717,7 @@ export default function AdminTaskChecklistManager({ centerId }) {
               <span className="text-base leading-none">+</span>
             {showCreate ? "Cancel" : "New Checklist"}
             </button>
+            )}
 
             <input
               type="text"

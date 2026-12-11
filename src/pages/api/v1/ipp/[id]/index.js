@@ -2,6 +2,7 @@ import { getSession } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { displayName, nextReviewDate, parseIppInput } from "@/lib/ipp";
 import { loadIppForUser } from "@/lib/ippAccess";
+import { ACTIVE_TEACHER_LINK } from "@/lib/employment";
 
 const INCLUDE = {
   child: {
@@ -13,7 +14,7 @@ const INCLUDE = {
       photoUrl: true,
       center: { select: { name: true } },
       classRoom: {
-        select: { name: true, teachers: { select: { teacher: { select: { name: true, email: true } } } } },
+        select: { name: true, teachers: { where: ACTIVE_TEACHER_LINK, select: { teacher: { select: { name: true, email: true } } } } },
       },
       parent: { select: { name: true, email: true } },
       guardians: { where: { isPrimary: true }, select: { guardian: { select: { name: true, email: true } } } },
@@ -47,7 +48,8 @@ function serialize(plan, access) {
     },
     startDate: plan.startDate,
     reviewSchedule: plan.reviewSchedule || "",
-    nextReviewDate: nextReviewDate(plan.startDate, plan.reviewSchedule),
+    reviewDate: plan.reviewDate,
+    nextReviewDate: nextReviewDate(plan.startDate, plan.reviewSchedule, undefined, plan.reviewDate),
     status: plan.status,
     planType: plan.planType || "",
     focusArea: plan.focusArea || "",

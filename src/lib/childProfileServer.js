@@ -8,12 +8,13 @@ import prisma from "@/lib/prisma";
 import { hasAnyRole } from "@/lib/roles";
 import { childStatus } from "@/lib/sop";
 import { canUseChild, loadChildGoals } from "@/lib/sopServer";
+import { ACTIVE_TEACHER_LINK } from "@/lib/employment";
 
 const OPEN_PLAN_STATUSES = ["ACTIVE", "UNDER_REVIEW", "NEEDS_UPDATE"];
 
 export const PROFILE_INCLUDE = {
   center: { select: { id: true, name: true } },
-  classRoom: { select: { id: true, name: true, teachers: { select: { teacher: { select: { name: true, email: true } } } } } },
+  classRoom: { select: { id: true, name: true, teachers: { where: ACTIVE_TEACHER_LINK, select: { teacher: { select: { name: true, email: true } } } } } },
   parent: { select: { id: true, name: true, email: true } },
   guardians: { select: { guardianId: true, relationship: true, guardian: { select: { id: true, name: true, email: true } } } },
   pickupPeople: { select: { pickupPerson: { select: { firstName: true, middleInitial: true, lastName: true } } } },

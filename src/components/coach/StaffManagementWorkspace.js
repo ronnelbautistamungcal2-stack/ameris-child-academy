@@ -1226,6 +1226,7 @@ function TimeOffTab({ centerId, teachers }) {
       endTime: "17:00",
       coverageName: "",
       notes: "",
+      excused: "UNEXCUSED",
     });
     setUnexcusedError("");
     setUnexcusedOpen(true);
@@ -1261,7 +1262,8 @@ function TimeOffTab({ centerId, teachers }) {
         body: JSON.stringify({
           centerId,
           userId: unexcusedForm.userId,
-          type: "UNEXCUSED",
+          // Excused or unexcused, picked on the form (client sheet 10-29 (15)).
+          type: unexcusedForm.excused === "EXCUSED" ? "EXCUSED" : "UNEXCUSED",
           startDate: start.toISOString(),
           endDate: end.toISOString(),
           coverageName: unexcusedForm.coverageName || null,
@@ -1272,7 +1274,7 @@ function TimeOffTab({ centerId, teachers }) {
       await loadRequests();
       await loadCalendarEvents();
     } catch (error) {
-      setUnexcusedError(error?.message || "Failed to save unexcused time off");
+      setUnexcusedError(error?.message || "Failed to save time off");
       setUnexcusedSaving(false);
     }
   };
@@ -1321,7 +1323,7 @@ function TimeOffTab({ centerId, teachers }) {
           disabled={!teachers.length}
           className="rounded-xl bg-red-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 disabled:opacity-50"
         >
-          + Enter Unexcused Time Off
+          + Enter Time Off
         </button>
       </div>
       <Card>
@@ -1747,7 +1749,7 @@ function TimeOffTab({ centerId, teachers }) {
       ) : null}
       {unexcusedOpen ? (
         <ModalShell
-          title="Enter Unexcused Time Off"
+          title="Enter Time Off"
           subtitle="Records an absence directly on the employee's time off."
           onClose={closeUnexcusedForm}
         >
@@ -1772,6 +1774,15 @@ function TimeOffTab({ centerId, teachers }) {
                   {teacher.name || teacher.email}
                 </option>
               ))}
+            </FilterSelect>
+
+            <FilterSelect
+              label="Excused or Unexcused"
+              value={unexcusedForm.excused || "UNEXCUSED"}
+              onChange={(value) => setUnexcusedForm((current) => ({ ...current, excused: value }))}
+            >
+              <option value="EXCUSED">Excused</option>
+              <option value="UNEXCUSED">Unexcused</option>
             </FilterSelect>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -1836,7 +1847,7 @@ function TimeOffTab({ centerId, teachers }) {
                 className="rounded-xl bg-red-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 disabled:opacity-50"
                 disabled={unexcusedSaving}
               >
-                {unexcusedSaving ? "Saving..." : "Save Unexcused Time Off"}
+                {unexcusedSaving ? "Saving..." : "Save Time Off"}
               </button>
             </div>
           </div>

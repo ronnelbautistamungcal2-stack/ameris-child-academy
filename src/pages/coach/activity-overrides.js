@@ -3,6 +3,7 @@ import CoachLayout from "@/components/coach/CoachLayout";
 import ActivityPhotos from "@/components/reports/ActivityPhotos";
 import DailyLogForm from "@/components/dailyLog/DailyLogForm";
 import { courseCorrectionSummary, ippSummary } from "@/lib/dailyLogOptions";
+import { formatClock as formatClock12 } from "@/lib/childProfile";
 import { SkeletonTable } from "@/components/ui/Skeleton";
 import { apiJson } from "@/lib/api";
 import { useRouter } from "next/router";
@@ -533,7 +534,8 @@ function formatActivitySummary(activity) {
   }
   if (activity?.type === "NAP") {
     if (details.startTime || details.endTime) {
-      return `Rest ${details.startTime || "?"} - ${details.endTime || "?"}`;
+      // 12-hour clock, e.g. "1:30 PM" (client sheet 10-29 (15)).
+      return `Rest ${formatClock12(details.startTime) || "?"} - ${formatClock12(details.endTime) || "?"}`;
     }
     return mediaCount ? `${mediaCount} photo${mediaCount === 1 ? "" : "s"}` : "Rest entry";
   }
@@ -1492,7 +1494,14 @@ export default function AdminActivityOverrides() {
       {/* Photos from the Daily Log, by classroom and dates (client sheet 10-29 (11), row 22). */}
       {centerId ? (
         <Panel style={{ marginTop: 16 }}>
-          <DailyLogPhotos centerId={centerId} classrooms={classrooms} />
+          {/* Folded into a dropdown so it doesn't take over the page (client
+              sheet 10-29 (15)). */}
+          <details>
+            <summary style={{ cursor: "pointer", fontSize: 15, fontWeight: 700, color: "var(--admin-text)" }}>Photos</summary>
+            <div style={{ marginTop: 12 }}>
+              <DailyLogPhotos centerId={centerId} classrooms={classrooms} />
+            </div>
+          </details>
         </Panel>
       ) : null}
 

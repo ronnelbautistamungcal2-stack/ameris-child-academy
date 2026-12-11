@@ -33,3 +33,10 @@ export function latestEmploymentStatus(entries = []) {
     .sort((a, b) => new Date(a.date) - new Date(b.date) || new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
   return sorted.length ? sorted[sorted.length - 1].status : CURRENTLY_EMPLOYED;
 }
+
+/**
+ * Prisma `where` for a classroom's teacher links: only staff still employed
+ * and not switched off show as a child's or classroom's teacher (client sheet
+ * 10-29 (15): a teacher marked no longer employed stayed on student profiles).
+ */
+export const ACTIVE_TEACHER_LINK = { teacher: { employmentStatus: CURRENTLY_EMPLOYED, disabled: false } };

@@ -1,6 +1,7 @@
 import { stripSecrets } from "@/lib/stripSecrets";
 import { getSession } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { ACTIVE_TEACHER_LINK } from "@/lib/employment";
 
 function parseOptionalInt(value) {
   if (value === null || value === undefined || value === "") return null;
@@ -24,7 +25,7 @@ export default async function handler(req, res) {
   if (req.method === "GET") {
     const classroom = await prisma.classRoom.findUnique({
       where: { id },
-      include: { children: true, teachers: { include: { teacher: true } } },
+      include: { children: true, teachers: { where: ACTIVE_TEACHER_LINK, include: { teacher: true } } },
     });
     if (!classroom) return res.status(404).json({ error: "Class not found" });
     return res.status(200).json(classroom);

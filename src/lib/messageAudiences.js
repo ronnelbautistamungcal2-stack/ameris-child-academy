@@ -1,4 +1,5 @@
 import { accessibleCenterIds } from "@/lib/auth";
+import { EMPLOYED_WHERE } from "@/lib/employment";
 import { STAFF_PORTAL_ROLES, userRoles } from "@/lib/roles";
 import { accountIdForUser } from "@/lib/subscriberAccounts";
 import { buildParentLinkedChildWhere } from "@/lib/child-parent-links";
@@ -131,6 +132,8 @@ async function resolveUsersForRoles(prismaClient, roles, centerIds, excludeUserI
     where: {
       id: { not: excludeUserId },
       ...where,
+      // Staff groups leave out people who left (client sheet 10-29 (15)).
+      AND: [{ disabled: false }, EMPLOYED_WHERE],
     },
     select: {
       id: true,

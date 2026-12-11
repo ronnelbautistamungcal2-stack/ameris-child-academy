@@ -3,6 +3,7 @@
 import { accessibleCenterIds } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { hasAnyRole, signedInAs } from "@/lib/roles";
+import { ACTIVE_TEACHER_LINK } from "@/lib/employment";
 
 export const CLASS_REPORT_ROLES = ["ADMIN", "COACH", "STUDENT_SUPPORT", "TEACHER"];
 
@@ -33,7 +34,7 @@ export async function findReportableClass(user, classRoomId) {
       id: true,
       name: true,
       centerId: true,
-      teachers: { select: { teacher: { select: { name: true, email: true } } } },
+      teachers: { where: ACTIVE_TEACHER_LINK, select: { teacher: { select: { name: true, email: true } } } },
     },
   });
 }

@@ -10,6 +10,7 @@ import {
   startOfDay,
 } from "@/lib/attendance-classroom";
 import { buildTeacherChildWhere } from "@/lib/teacherScope";
+import { ACTIVE_TEACHER_LINK } from "@/lib/employment";
 import {
   buildLegacyEmergencyContact,
   normalizeEmergencyContacts,
@@ -148,6 +149,7 @@ export default async function handler(req, res) {
                 id: true,
                 name: true,
                 teachers: {
+                  where: ACTIVE_TEACHER_LINK,
                   select: { teacher: { select: { id: true, name: true } } },
                 },
               },

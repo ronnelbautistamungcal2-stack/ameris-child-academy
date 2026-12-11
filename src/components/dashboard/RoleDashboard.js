@@ -6,6 +6,7 @@ import { apiJson } from "@/lib/api";
 import { DASHBOARD_BUBBLES } from "@/lib/dashboardBubbles";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
+import { useRouter } from "next/router";
 import { useEffect, useMemo, useState } from "react";
 
 // Shared pieces of the role dashboards (client mockups 03-Dashboards): the
@@ -190,19 +191,31 @@ export function CenterSelect({ centers, centerId, onChange }) {
 
 /** Centers the user can see, with the selection kept in the URL like the other dashboards. */
 export function useDashboardCenters() {
+  const router = useRouter();
   const [centers, setCenters] = useState([]);
+  const [loaded, setLoaded] = useState(false);
   const [centerId, setCenterId] = useState("");
   useSyncedCenterId(centerId, setCenterId, centers);
   useEffect(() => {
     apiJson("/api/v1/centers")
       .then((c) => setCenters(Array.isArray(c) ? c : []))
-      .catch(() => setCenters([]));
+      .catch(() => setCenters([]))
+      .finally(() => setLoaded(true));
   }, []);
+  // A center asked for in the address (Open Center on a support grant) that
+  // isn't on this person's list: say so rather than quietly showing another
+  // center (client sheet 10-29 (15), row 21).
+  // The address is rewritten to the remembered center, so keep the first one.
+  const [askedFor, setAskedFor] = useState(null);
+  useEffect(() => {
+    if (router.isReady && askedFor === null) setAskedFor(typeof router.query.centerId === "string" ? router.query.centerId : "");
+  }, [router.isReady, router.query.centerId, askedFor]);
+  const unavailableCenterId = loaded && askedFor && !centers.some((c) => c.id === askedFor) ? askedFor : "";
   // Pick the first center when nothing is chosen yet. Functional update: the
   // center from the address (?centerId=, e.g. Open Center on a support grant)
   // is set in the same render and must win (client sheet 10-29 (14), row 13).
   useEffect(() => {
     if (!centerId && centers.length) setCenterId((current) => current || centers[0].id);
   }, [centerId, centers]);
-  return { centers, centerId, setCenterId };
+  return { centers, centerId, setCenterId, unavailableCenterId };
 }

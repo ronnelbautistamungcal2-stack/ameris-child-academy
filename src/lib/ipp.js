@@ -68,7 +68,10 @@ function addMonths(date, months) {
  * The next review on or after `today`: the start date plus whole review
  * periods. Null without a start date or schedule.
  */
-export function nextReviewDate(startDate, schedule, today = new Date()) {
+export function nextReviewDate(startDate, schedule, today = new Date(), reviewDate = null) {
+  // A review day typed on the plan wins (client sheet 10-29 (15): "type in the
+  // day we want to review it rather than a schedule").
+  if (reviewDate) return new Date(reviewDate);
   const months = IPP_REVIEW_SCHEDULES.find((s) => s.value === schedule)?.months;
   if (!startDate || !months) return null;
   const start = new Date(startDate);
@@ -90,6 +93,12 @@ export function nextReviewDate(startDate, schedule, today = new Date()) {
  */
 export function ippNeedsReview(plan, today = new Date()) {
   if (plan.status !== "ACTIVE") return true;
+  if (plan.reviewDate) {
+    const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const due = new Date(plan.reviewDate);
+    if (!(due < todayStart)) return false;
+    return new Date(plan.reviewedAt || plan.createdAt || plan.startDate) < due;
+  }
   const months = IPP_REVIEW_SCHEDULES.find((s) => s.value === plan.reviewSchedule)?.months;
   if (!plan.startDate || !months) return false;
   const start = new Date(plan.startDate);
@@ -127,12 +136,17 @@ function documentsOf(value) {
 export function parseIppInput(body = {}) {
   const startDate = dateOrNull(body.startDate);
   if (!startDate) return { error: "Choose the plan start date" };
-  if (!IPP_REVIEW_SCHEDULES.some((s) => s.value === body.reviewSchedule)) return { error: "Choose a review schedule" };
+  const reviewDate = dateOrNull(body.reviewDate);
+  if (reviewDate === undefined) return { error: "Enter a valid review date" };
+  const reviewSchedule = IPP_REVIEW_SCHEDULES.some((s) => s.value === body.reviewSchedule) ? body.reviewSchedule : null;
+  if (!reviewDate && !reviewSchedule) return { error: "Enter the review date" };
   if (!IPP_STATUSES.some((s) => s.value === body.status)) return { error: "Choose a status" };
 
   const plan = {
     startDate,
-    reviewSchedule: body.reviewSchedule,
+    // A typed review date replaces the old schedule.
+    reviewDate,
+    reviewSchedule: reviewDate ? null : reviewSchedule,
     status: body.status,
     planType: text(body.planType, 80),
     focusArea: text(body.focusArea, 80),

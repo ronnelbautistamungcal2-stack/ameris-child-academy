@@ -9,6 +9,7 @@ import {
 } from "@/lib/teacherScope";
 import { isChildLinkedToParent } from "@/lib/child-parent-links";
 import { displayName } from "@/lib/ipp";
+import { startOfLocalDay } from "@/lib/timeSheets";
 import { IPP_MANAGER_ROLES, loadIppForUser } from "@/lib/ippAccess";
 
 function sameCalendarDay(left, right) {
@@ -48,7 +49,9 @@ export default async function handler(req, res) {
 
     const createdAt = {};
     if (from) {
-      const fromDate = new Date(from);
+      // "YYYY-MM-DD" is that day on the server's clock, not UTC midnight
+      // (which is the day before in Mountain Time).
+      const fromDate = startOfLocalDay(from);
       if (!Number.isNaN(fromDate.getTime())) createdAt.gte = fromDate;
     } else if (!childId) {
       // A whole center's logs with no date: the last 60 days, not its entire
@@ -58,7 +61,7 @@ export default async function handler(req, res) {
     // ?limit=N: only the N most recent (a dashboard's few latest logs).
     const limit = Math.min(Math.max(Number.parseInt(req.query.limit, 10) || 0, 0), 1000) || undefined;
     if (to) {
-      const toDate = new Date(to);
+      const toDate = startOfLocalDay(to);
       if (!Number.isNaN(toDate.getTime())) {
         toDate.setHours(23, 59, 59, 999);
         createdAt.lte = toDate;

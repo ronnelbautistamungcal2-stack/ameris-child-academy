@@ -7,10 +7,12 @@ import { reportCenter } from "@/lib/reportAccess";
 const pad = (n) => String(n).padStart(2, "0");
 
 /**
- * GET /api/v1/reports/menu-calendar?centerId=&month=YYYY-MM&ageGroup=
+ * GET /api/v1/reports/menu-calendar?centerId=&month=YYYY-MM&ageGroup=[&kind=SERVED][&meal=]
  * The planned menu (what parents see) for one age group and month, by day and
- * meal, for a printable calendar (client sheet 10-29 (14), row 14). Admins,
- * and coaches at their centers, like the other meal reports.
+ * meal, for a printable calendar (client sheet 10-29 (14), row 14). kind=SERVED
+ * gives the actual meals served instead, and meal= keeps one meal (client
+ * sheet 10-29 (15), row 22). Admins, and coaches at their centers, like the
+ * other meal reports.
  */
 export default async function handler(req, res) {
   try {
@@ -36,10 +38,13 @@ export default async function handler(req, res) {
     const ageGroups = ageGroupsFor(center).map(({ key, label, range }) => ({ key, label: range ? `${label} (${range})` : label }));
     const ageGroup = ageGroups.find((g) => g.key === req.query.ageGroup)?.key || ageGroups.find((g) => g.key.startsWith("children"))?.key || ageGroups[0]?.key;
     const mealKeys = mealKeysFor(center);
-    const meals = MEALS.filter((m) => mealKeys.includes(m.key)).map(({ key, label }) => ({ key, label }));
+    const allMeals = MEALS.filter((m) => mealKeys.includes(m.key)).map(({ key, label }) => ({ key, label }));
+    const meal = allMeals.some((m) => m.key === req.query.meal) ? req.query.meal : "";
+    const meals = meal ? allMeals.filter((m) => m.key === meal) : allMeals;
+    const kind = req.query.kind === "SERVED" ? "SERVED" : "PLANNED";
 
     const rows = await prisma.menuItem.findMany({
-      where: { centerId: center.id, kind: "PLANNED", ageGroup, meal: { in: mealKeys }, date: { gte: dbDate(from), lte: dbDate(to) } },
+      where: { centerId: center.id, kind, ageGroup, meal: { in: meals.map((m) => m.key) }, date: { gte: dbDate(from), lte: dbDate(to) } },
       select: { date: true, meal: true, component: true, item: true },
     });
 
@@ -58,7 +63,7 @@ export default async function handler(req, res) {
       }
     }
 
-    return res.status(200).json({ month, from, to, center: { id: center.id, name: center.name }, ageGroups, ageGroup, meals, days });
+    return res.status(200).json({ month, from, to, center: { id: center.id, name: center.name }, kind, ageGroups, ageGroup, allMeals, meal, meals, days });
   } catch (e) {
     console.error("menu calendar report error:", e);
     return res.status(500).json({ error: "Internal server error" });

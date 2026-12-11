@@ -8,7 +8,7 @@ function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
-function getBirthdayOccurrences(user, from, to) {
+function getBirthdayOccurrences(user, from, to, prefix = "birthday") {
   if (!user.dob || !from || !to) return [];
   const dob = new Date(user.dob);
   if (Number.isNaN(dob.getTime())) return [];
@@ -24,8 +24,9 @@ function getBirthdayOccurrences(user, from, to) {
     const occDate = new Date(Date.UTC(year, month, occDay, 12, 0, 0, 0));
     if (occDate >= from && occDate <= to) {
       occurrences.push({
-        id: `birthday-${user.id}-${year}`,
+        id: `${prefix}-${user.id}-${year}`,
         user: { id: user.id, name: user.name },
+        ...(user.classRoom ? { classRoom: user.classRoom } : {}),
         date: occDate.toISOString(),
         age: year - dobYear,
       });
@@ -167,6 +168,45 @@ async function handleGet(req, res, session) {
   const birthdays = parsedFrom && parsedTo
     ? staffWithBirthdays.flatMap((user) => getBirthdayOccurrences(user, parsedFrom, parsedTo))
     : [];
+  const studentBirthdays = await loadStudentBirthdays(session.user, centerId, parsedFrom, parsedTo);
 
-  return res.status(200).json({ events, shifts, timeOff, pendingTimeOff, birthdays });
+  return res.status(200).json({ events, shifts, timeOff, pendingTimeOff, birthdays, studentBirthdays });
+}
+
+/**
+ * Enrolled children's birthdays (client sheet 10-29 (15), rows 24-25):
+ * admins and coaches see the whole center, teachers only the children in
+ * their own classrooms. Other staff get null (no Student Birthdays filter).
+ */
+async function loadStudentBirthdays(user, centerId, from, to) {
+  if (!["ADMIN", "COACH", "TEACHER"].includes(user.role)) return null;
+  if (!from || !to) return [];
+  let classFilter = {};
+  if (user.role === "TEACHER") {
+    const links = await prisma.teacherClass.findMany({ where: { teacherId: user.id }, select: { classId: true } });
+    if (!links.length) return [];
+    classFilter = { classRoomId: { in: links.map((l) => l.classId) } };
+  } else if (!["ADMIN", "COACH"].includes(user.role)) {
+    return null;
+  }
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const children = await prisma.child.findMany({
+    where: {
+      centerId,
+      ...classFilter,
+      birthDate: { not: null },
+      OR: [{ enrollmentEndDate: null }, { enrollmentEndDate: { gte: today } }],
+    },
+    select: { id: true, firstName: true, lastName: true, birthDate: true, classRoom: { select: { id: true, name: true } } },
+    take: 2000,
+  });
+  return children.flatMap((c) =>
+    getBirthdayOccurrences(
+      { id: c.id, name: [c.firstName, c.lastName].filter(Boolean).join(" "), dob: c.birthDate, classRoom: c.classRoom },
+      from,
+      to,
+      "student-birthday",
+    ),
+  );
 }

@@ -9,6 +9,7 @@ export const CALENDAR_KINDS = {
   timeOffPending: { label: "Pending Time Off", pill: "bg-yellow-100 text-yellow-800 border-yellow-300" },
   timeOffUnexcused: { label: "Unexcused Time Off", pill: "bg-red-100 text-red-700 border-red-200" },
   birthday: { label: "Birthdays", pill: "bg-pink-100 text-pink-700 border-pink-200" },
+  studentBirthday: { label: "Student Birthdays", pill: "bg-amber-100 text-amber-800 border-amber-200" },
 };
 
 // Time-off calendars show center events plus the three time-off statuses.

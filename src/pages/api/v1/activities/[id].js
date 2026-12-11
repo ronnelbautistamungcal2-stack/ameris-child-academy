@@ -50,10 +50,14 @@ export default async function handler(req, res) {
     });
     if (!activity) return res.status(404).json({ error: "Activity not found" });
 
-    if (!["ADMIN", "TEACHER"].includes(session.user.role)) {
+    // Coaches edit logs at their centers too (client sheet 10-29 (15), row 42).
+    if (!["ADMIN", "TEACHER", "COACH"].includes(session.user.role)) {
       return res
         .status(403)
-        .json({ error: "Only admins and teachers can edit activity logs" });
+        .json({ error: "Only admins, coaches and teachers can edit activity logs" });
+    }
+    if (session.user.role === "COACH" && !(await hasAccessToCenter(session.user.id, activity.child.centerId))) {
+      return res.status(403).json({ error: "Forbidden" });
     }
 
     if (session.user.role === "TEACHER") {
@@ -69,8 +73,9 @@ export default async function handler(req, res) {
     if (Object.prototype.hasOwnProperty.call(req.body || {}, "notes")) data.notes = notes;
     if (Object.prototype.hasOwnProperty.call(req.body || {}, "details")) data.details = details;
     if (Object.prototype.hasOwnProperty.call(req.body || {}, "createdAt")) {
-      if (session.user.role !== "ADMIN") {
-        return res.status(403).json({ error: "Only admins can change activity dates" });
+      // Coaches log for any day, so they can move a log's date too.
+      if (!["ADMIN", "COACH"].includes(session.user.role)) {
+        return res.status(403).json({ error: "Only admins and coaches can change activity dates" });
       }
       const parsed = createdAt ? new Date(createdAt) : null;
       if (!parsed || Number.isNaN(parsed.getTime())) {
@@ -124,10 +129,13 @@ export default async function handler(req, res) {
     });
     if (!activity) return res.status(404).json({ error: "Activity not found" });
 
-    if (!["ADMIN", "TEACHER"].includes(session.user.role)) {
+    if (!["ADMIN", "TEACHER", "COACH"].includes(session.user.role)) {
       return res
         .status(403)
-        .json({ error: "Only admins and teachers can delete activity logs" });
+        .json({ error: "Only admins, coaches and teachers can delete activity logs" });
+    }
+    if (session.user.role === "COACH" && !(await hasAccessToCenter(session.user.id, activity.child.centerId))) {
+      return res.status(403).json({ error: "Forbidden" });
     }
 
     if (session.user.role === "TEACHER") {

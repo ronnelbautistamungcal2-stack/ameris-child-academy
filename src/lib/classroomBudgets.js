@@ -4,10 +4,15 @@
 // with the same amount once the current one has ended.
 
 import { hasAccessToCenter } from "@/lib/auth";
-import { BUDGET_PERIODS } from "@/lib/budgetPeriods";
+import { BUDGET_PERIODS, EXPENSE_CATEGORIES } from "@/lib/budgetPeriods";
 import prisma from "@/lib/prisma";
 
-export { BUDGET_PERIODS };
+export { BUDGET_PERIODS, EXPENSE_CATEGORIES };
+
+/** A typed-in expense category, tidied (blank = Other). */
+export function cleanCategory(value) {
+  return String(value || "").trim().replace(/\s+/g, " ").slice(0, 60) || "Other";
+}
 
 const DAY = 86400000;
 const pad = (n) => String(n).padStart(2, "0");
@@ -59,8 +64,9 @@ export async function renewBudgets(centerId, today = todayKey()) {
   });
   const latest = {};
   for (const b of budgets) {
-    const prev = latest[b.classRoomId];
-    if (!prev || b.endDate > prev.endDate) latest[b.classRoomId] = b;
+    const key = b.classRoomId || "NONE";
+    const prev = latest[key];
+    if (!prev || b.endDate > prev.endDate) latest[key] = b;
   }
   let created = 0;
   for (const b of Object.values(latest)) {
@@ -99,11 +105,12 @@ export async function renewBudgets(centerId, today = todayKey()) {
   return created;
 }
 
-/** Another budget of the classroom overlapping start..end, if any. */
-export function findOverlap(classRoomId, start, end, exceptId) {
+/** Another budget of the classroom (or the center's no-classroom budget) overlapping start..end, if any. */
+export function findOverlap(classRoomId, start, end, exceptId, centerId) {
   return prisma.classroomBudget.findFirst({
     where: {
-      classRoomId,
+      classRoomId: classRoomId || null,
+      ...(classRoomId ? {} : { centerId }),
       ...(exceptId ? { id: { not: exceptId } } : {}),
       startDate: { lte: dbDate(end) },
       endDate: { gte: dbDate(start) },

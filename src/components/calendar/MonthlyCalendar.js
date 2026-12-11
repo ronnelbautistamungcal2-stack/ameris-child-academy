@@ -33,7 +33,8 @@ export default function MonthlyCalendar({
   onMonthChange,
   onDayClick,
   selectedDay,
-  legendKinds = Object.keys(CALENDAR_KINDS),
+  // Student birthdays only show on the calendars that load them.
+  legendKinds = Object.keys(CALENDAR_KINDS).filter((kind) => kind !== "studentBirthday"),
 }) {
   const today = new Date();
   const firstDay = new Date(year, month, 1);

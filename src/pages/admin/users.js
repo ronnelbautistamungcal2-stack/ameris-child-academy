@@ -1,4 +1,5 @@
 import AdminLayout from "@/components/admin/AdminLayout";
+import useRememberedState from "@/hooks/useRememberedState";
 import CenterFilter, { useCenterFilter } from "@/components/ui/CenterFilter";
 import { SkeletonTable } from "@/components/ui/Skeleton";
 import { apiJson } from "@/lib/api";
@@ -75,8 +76,9 @@ export default function AdminUsers() {
   const [pictureUrl, setPictureUrl] = useState("");
   const [weeklySchedules, setWeeklySchedules] = useState([]);
 
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("ALL");
+  // Kept when going to another page and back (client sheet 10-29 (15), row 28).
+  const [search, setSearch] = useRememberedState("users:search", "");
+  const [statusFilter, setStatusFilter] = useRememberedState("users:status", "ALL");
   // Temporary kiosk registration code, shown once after Reset PIN.
   const [pinReset, setPinReset] = useState(null);
   const { data: session } = useSession();

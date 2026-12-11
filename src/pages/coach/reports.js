@@ -6,6 +6,7 @@ import StaffPerformanceOverview from "@/components/performance/StaffPerformanceO
 import ClassReportWorkspace from "@/components/reports/ClassReportWorkspace";
 import InfantFeedingPlanReport from "@/components/reports/InfantFeedingPlanReport";
 import { InfantFeedingReport, MealClaimReport, MealProductionReport } from "@/components/reports/MealReports";
+import BudgetSpendingReport from "@/components/reports/BudgetSpendingReport";
 import MenuCalendarReport from "@/components/reports/MenuCalendarReport";
 import { ChildStepsReport, MilestoneProgressReport } from "@/components/reports/MilestoneReports";
 import ReportsHub from "@/components/reports/ReportsHub";
@@ -27,6 +28,8 @@ const REPORTS = {
   "meal-production": { label: "Meal Production Record", render: () => <MealProductionReport /> },
   "meal-claim": { label: "Meal Claim", ownExport: true, ownPrint: true, render: () => <MealClaimReport /> },
   "menu-calendar": { label: "Menu Calendar", render: () => <MenuCalendarReport /> },
+  "meals-served": { label: "Actual Meals Served", render: () => <MenuCalendarReport served /> },
+  "budget-spending": { label: "Budget Spending", ownExport: true, ownPrint: true, render: () => <BudgetSpendingReport /> },
   "staff-performance": { label: "Staff Performance", addOn: "STAFF_MANAGEMENT", render: () => <StaffPerformanceOverview Layout={Plain} basePath="/coach/staff-performance" /> },
   "carpool": { label: "Carpool Report", render: () => <CarpoolReport /> },
   "milestone-changes": { label: "Milestone Change Log", addOn: "STEPS_OF_PROGRESSION", render: () => <MilestoneChangeLog /> },
@@ -35,7 +38,8 @@ const REPORTS = {
 
 const CATEGORIES = [
   { label: "Children & Development", icon: "🧒", keys: ["student-performance", "class-performance", "milestone-progress", "child-steps", "milestone-changes", "carpool"] },
-  { label: "Meals", icon: "🍽️", keys: ["infant-feeding-plan", "infant-feeding", "meal-production", "meal-claim", "menu-calendar"] },
+  { label: "Meals", icon: "🍽️", keys: ["infant-feeding-plan", "infant-feeding", "meal-production", "meal-claim", "menu-calendar", "meals-served"] },
+  { label: "Finance", icon: "💵", keys: ["budget-spending"] },
   { label: "Staff", icon: "👥", keys: ["staff-performance", "staff-training"] },
 ].map((cat) => ({ ...cat, reports: cat.keys.map((key) => ({ key, label: REPORTS[key].label, addOn: REPORTS[key].addOn, ownExport: REPORTS[key].ownExport, ownPrint: REPORTS[key].ownPrint })) }));
 

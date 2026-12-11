@@ -1,6 +1,8 @@
 import MonthlyCalendar from "@/components/calendar/MonthlyCalendar";
 import { apiJson } from "@/lib/api";
+import useRememberedState from "@/hooks/useRememberedState";
 import { toCalendarDay } from "@/lib/calendar";
+import { CALENDAR_KINDS } from "@/lib/calendarColors";
 import { useCallback, useEffect, useState } from "react";
 
 function formatDateTimeRange(start, end) {
@@ -39,6 +41,7 @@ const SOURCE_BADGE = {
   shift: "bg-blue-100 text-blue-700",
   timeoff: "bg-emerald-100 text-emerald-700",
   birthday: "bg-pink-100 text-pink-700",
+  studentBirthday: "bg-amber-100 text-amber-700",
 };
 
 export default function TeacherCalendarPanel({
@@ -57,8 +60,13 @@ export default function TeacherCalendarPanel({
   const centerId = controlled ? controlledCenterId : ownCenterId;
   const [calYear, setCalYear] = useState(new Date().getFullYear());
   const [calMonth, setCalMonth] = useState(new Date().getMonth());
-  const [calData, setCalData] = useState({ events: [], shifts: [], timeOff: [], birthdays: [] });
-  const [filters, setFilters] = useState({ events: true, shifts: true, timeOff: true, birthdays: true });
+  const [calData, setCalData] = useState({ events: [], shifts: [], timeOff: [], birthdays: [], studentBirthdays: [] });
+  // The ticked filters stay as they were left (client sheet 10-29 (15), row 26).
+  const [filters, setFilters] = useRememberedState(
+    "calendar:filters",
+    { events: true, shifts: true, timeOff: true, birthdays: true, studentBirthdays: true },
+    { storage: "local" },
+  );
   const [selectedDay, setSelectedDay] = useState(null);
 
   const [error, setError] = useState("");
@@ -154,6 +162,24 @@ export default function TeacherCalendarPanel({
         });
       }
     }
+    // Children's birthdays (client sheet 10-29 (15), rows 24-25); teachers get
+    // only the children in their classrooms.
+    if (filters.studentBirthdays && calData.studentBirthdays) {
+      for (const b of calData.studentBirthdays) {
+        items.push({
+          id: b.id,
+          _source: "studentBirthday",
+          type: "Birthday",
+          status: "ACTIVE",
+          startDate: b.date,
+          endDate: b.date,
+          allDay: true,
+          user: b.user,
+          label: `🎂 ${b.user?.name || "—"}'s Birthday`,
+          _raw: { ...b, allDay: true },
+        });
+      }
+    }
     return items;
   })();
 
@@ -192,8 +218,9 @@ function getDayItems(day) {
             { key: "events", label: "Events", color: "#e0e7ff" },
             { key: "shifts", label: "My Shifts", color: "#dbeafe" },
             { key: "timeOff", label: "My Time Off", color: "#d1fae5" },
-            { key: "birthdays", label: "Birthdays", color: "#fce7f3" },
-          ].map(f => (
+            { key: "birthdays", label: "Staff Birthdays", color: "#fce7f3" },
+            { key: "studentBirthdays", label: "Student Birthdays", color: "#fef3c7" },
+          ].filter(f => f.key !== "studentBirthdays" || Array.isArray(calData.studentBirthdays)).map(f => (
             <label key={f.key} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, cursor: "pointer" }}>
               <input
                 type="checkbox"
@@ -209,6 +236,7 @@ function getDayItems(day) {
           <div style={{ display: "grid", gridTemplateColumns: selectedDay && !detailPopup ? "1fr minmax(0, 300px)" : "1fr", gap: 16 }}>
             <div style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 10, padding: 16 }}>
               <MonthlyCalendar
+                legendKinds={Object.keys(CALENDAR_KINDS).filter((kind) => kind !== "studentBirthday" || Array.isArray(calData.studentBirthdays))}
                 year={calYear}
                 month={calMonth}
                 events={normalizedEvents}
@@ -234,7 +262,7 @@ function getDayItems(day) {
                     <div>
                       <span style={{ fontSize: 10, fontWeight: 700, padding: "1px 6px", borderRadius: 4, marginRight: 6 }}
                         className={SOURCE_BADGE[item._source] || "bg-gray-100 text-gray-600"}>
-                        {item._source === "event" ? "Event" : item._source === "shift" ? "Shift" : item._source === "birthday" ? "Birthday" : "Time Off"}
+                        {item._source === "event" ? "Event" : item._source === "shift" ? "Shift" : item._source === "birthday" ? "Birthday" : item._source === "studentBirthday" ? "Student Birthday" : "Time Off"}
                       </span>
                       <span style={{ fontSize: 13, fontWeight: 600 }}>{item.label}</span>
                     </div>
@@ -243,6 +271,11 @@ function getDayItems(day) {
                     )}
                     {item._source === "shift" && (
                       <div style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>Position: {item._raw.position}{item._raw.notes ? ` • ${item._raw.notes}` : ""}</div>
+                    )}
+                    {item._source === "studentBirthday" && (
+                      <div style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>
+                        Turning: {item._raw.age}{item._raw.classRoom?.name ? ` • ${item._raw.classRoom.name}` : ""}
+                      </div>
                     )}
                     {item._source === "birthday" && Number.isFinite(item._raw?.age) && (
                       <div style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>Turning: {item._raw.age}</div>

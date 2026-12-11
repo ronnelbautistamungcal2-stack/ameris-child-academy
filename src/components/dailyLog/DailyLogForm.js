@@ -755,7 +755,7 @@ export default function DailyLogForm({ childPicker = "list", onLogged, allowDate
       details = {
         ...(details || {}),
         time: timeValue,
-        ...courseCorrectionDetails(courseCorrection, guide.behaviors),
+        ...courseCorrectionDetails(courseCorrection, guide.allBehaviors || guide.behaviors),
       };
     } else if (payloadType === "IPP") {
       details = {
@@ -773,7 +773,7 @@ export default function DailyLogForm({ childPicker = "list", onLogged, allowDate
       details = {
         ...(details || {}),
         time: timeValue,
-        ...characterHighlightDetails(characterHighlight, highlightGuide.behaviors),
+        ...characterHighlightDetails(characterHighlight, highlightGuide.allBehaviors || highlightGuide.behaviors),
       };
     } else if (!supportsDirectGrade(type)) {
       details = {

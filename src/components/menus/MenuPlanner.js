@@ -276,14 +276,16 @@ export default function MenuPlanner({ editable = false, mode: modeProp, title = 
     }
   }
 
-  // Admin: copy a day's planned menu from another age group; matching components only.
-  function copyFromAgeGroup(date, toGroup, fromGroup) {
+  // Copy a day's menu from another age group; matching components only. Admins
+  // copy the plan; the kitchen copies what was actually served (client sheet
+  // 10-29 (15), row 14).
+  function copyFromAgeGroup(date, toGroup, fromGroup, kind = "PLANNED") {
     if (!fromGroup) return;
     const targets = new Set(componentsFor(mealKey, toGroup));
     for (const component of componentsFor(mealKey, fromGroup)) {
       if (!targets.has(component)) continue;
-      const source = valueFor(lineKey(date, mealKey, fromGroup, component, "PLANNED"));
-      if (source) setValue(lineKey(date, mealKey, toGroup, component, "PLANNED"), source);
+      const source = valueFor(lineKey(date, mealKey, fromGroup, component, kind));
+      if (source) setValue(lineKey(date, mealKey, toGroup, component, kind), source);
     }
   }
 
@@ -615,11 +617,11 @@ export default function MenuPlanner({ editable = false, mode: modeProp, title = 
                                   <CopyIcon /> Copy
                                 </button>
                               ) : null}
-                              {kind === "PLANNED" && editKind === "PLANNED" && ageGroups.length > 1 ? (
+                              {kind === editKind && ageGroups.length > 1 ? (
                                 <select
                                   value=""
-                                  onChange={(e) => copyFromAgeGroup(date, group.key, e.target.value)}
-                                  aria-label={`Copy planned menu from another age group, ${group.label}, ${date}`}
+                                  onChange={(e) => copyFromAgeGroup(date, group.key, e.target.value, kind)}
+                                  aria-label={`Copy ${kind === "SERVED" ? "actually served" : "planned"} menu from another age group, ${group.label}, ${date}`}
                                   title="Copy from another age group"
                                   className="menu-no-print max-w-[90px] rounded border-0 bg-white/80 px-1 py-0 text-[10px] normal-case tracking-normal text-blue-700"
                                 >

@@ -64,8 +64,10 @@ async function runFormRenewalCheck({ initiatedBy = "scheduler" } = {}) {
     ]),
   ];
 
+  // Parents always get form renewals (client sheet 10-29 (15), row 34); only
+  // admins can still turn them off.
   const prefs = await prisma.notificationPreference.findMany({
-    where: { userId: { in: allRecipientIds }, type: "FORM_RENEWAL" },
+    where: { userId: { in: adminIds }, type: "FORM_RENEWAL" },
   });
   const disabledSet = new Set(prefs.filter((pref) => !pref.enabled).map((pref) => pref.userId));
 

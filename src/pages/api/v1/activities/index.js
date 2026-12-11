@@ -2,6 +2,7 @@ import { ACTIVITY_LOG_INCLUDE } from "@/lib/activityLogInclude";
 import { centerIdFilter, getSession, hasAccessToCenter } from "@/lib/auth";
 import { sendDirectMessage } from "@/lib/directMessages";
 import prisma from "@/lib/prisma";
+import { notifyParentsOfActivity } from "@/lib/parentNotificationTopics";
 import { emitActivityLog, emitNotification } from "@/lib/socket";
 import {
   buildTeacherChildWhere,
@@ -210,6 +211,8 @@ export default async function handler(req, res) {
     }
     if (child) {
       emitActivityLog(child.centerId, activity);
+      // Parents who turned this topic on hear about it (client sheet 10-29 (15), row 34).
+      await notifyParentsOfActivity(child.id, activity).catch((e) => console.error("parent activity notification failed:", e));
 
       if (actType === "BEHAVIOR" && details && details.ipp) {
         const childName = `${child.firstName || ""} ${child.lastName || ""}`.trim() || "A child";

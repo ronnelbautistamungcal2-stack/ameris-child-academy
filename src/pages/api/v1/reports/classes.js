@@ -1,6 +1,7 @@
 import { getSession } from "@/lib/auth";
 import { classReportScope } from "@/lib/classReportAccess";
 import prisma from "@/lib/prisma";
+import { ACTIVE_TEACHER_LINK } from "@/lib/employment";
 
 /** GET /api/v1/reports/classes — the classrooms the user can open a Class Performance Report for. */
 export default async function handler(req, res) {
@@ -19,7 +20,7 @@ export default async function handler(req, res) {
         id: true,
         name: true,
         center: { select: { name: true } },
-        teachers: { select: { teacher: { select: { name: true, email: true } } } },
+        teachers: { where: ACTIVE_TEACHER_LINK, select: { teacher: { select: { name: true, email: true } } } },
       },
       orderBy: { name: "asc" },
     });

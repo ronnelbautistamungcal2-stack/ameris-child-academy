@@ -3,8 +3,8 @@ import { getSession } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { cellKey, plannerMeta, plannerTarget, updatePlannerMeta } from "@/lib/curriculumPlans";
 
-// Client sheet 10-29 row 65: up to 365 days (was 200).
-const MAX_DAYS = 365;
+// Up to 500 days (client sheet 10-29 (15); was 365, and 200 before that).
+const MAX_DAYS = 500;
 const MAX_TITLE = 200;
 
 function cellOut(cell) {

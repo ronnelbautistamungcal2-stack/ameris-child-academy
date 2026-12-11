@@ -1,6 +1,20 @@
 import { apiJson } from "@/lib/api";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+// Items marked off (In Class, In Inventory or requested) drop off the list and
+// stay off for that week on this device (client sheet 10-29 (15)).
+function storageKey(classRoomId, weekStart) {
+  return `aca:nextWeekSupplies:${classRoomId}:${weekStart || ""}`;
+}
+
+function readMarked(classRoomId, weekStart) {
+  try {
+    return JSON.parse(window.localStorage.getItem(storageKey(classRoomId, weekStart)) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+
 const SUPPLY_STATUS_OPTIONS = [
   { value: "in_class", label: "In Class" },
   { value: "in_inventory", label: "In Inventory" },
@@ -14,6 +28,7 @@ export default function NextWeekSupplies({ centerId, classRoomId }) {
   const [itemStatus, setItemStatus] = useState({});
   const [requesting, setRequesting] = useState({});
   const [open, setOpen] = useState(true);
+  const [showMarked, setShowMarked] = useState(false);
 
   const load = useCallback(async () => {
     if (!centerId || !classRoomId) return;
@@ -23,7 +38,7 @@ export default function NextWeekSupplies({ centerId, classRoomId }) {
       const qs = new URLSearchParams({ centerId, classRoomId });
       const result = await apiJson(`/api/v1/lessons/next-week-supplies?${qs}`);
       setData(result);
-      setItemStatus({});
+      setItemStatus(readMarked(classRoomId, result?.weekStart));
     } catch (e) {
       setError(e.message || "Failed to load next week's supplies");
     } finally {
@@ -42,7 +57,19 @@ export default function NextWeekSupplies({ centerId, classRoomId }) {
   }, [data]);
 
   const supplies = data?.supplies || [];
-  const resolvedCount = Object.keys(itemStatus).length;
+  const resolvedCount = supplies.filter((s) => itemStatus[`${s.name}|${s.unit || ""}`]).length;
+  const shownSupplies = showMarked ? supplies : supplies.filter((s) => {
+    const key = `${s.name}|${s.unit || ""}`;
+    return !itemStatus[key] || requesting[key];
+  });
+
+  useEffect(() => {
+    if (!classRoomId || !data) return;
+    try {
+      const marked = Object.fromEntries(Object.entries(itemStatus).filter(([, v]) => v));
+      window.localStorage.setItem(storageKey(classRoomId, data.weekStart), JSON.stringify(marked));
+    } catch {}
+  }, [itemStatus, classRoomId, data]);
 
   async function handleStatusChange(supply, key, status) {
     setItemStatus((prev) => ({ ...prev, [key]: status }));
@@ -104,7 +131,10 @@ export default function NextWeekSupplies({ centerId, classRoomId }) {
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              {supplies.map((s) => {
+              {shownSupplies.length === 0 ? (
+                <div className="text-xs text-gray-500 py-2">Every supply for next week is marked off.</div>
+              ) : null}
+              {shownSupplies.map((s) => {
                 const key = `${s.name}|${s.unit || ""}`;
                 const status = itemStatus[key];
                 const isRequesting = !!requesting[key];
@@ -156,6 +186,15 @@ export default function NextWeekSupplies({ centerId, classRoomId }) {
               })}
             </div>
           )}
+          {resolvedCount > 0 ? (
+            <button
+              type="button"
+              onClick={() => setShowMarked((v) => !v)}
+              className="mt-3 mr-4 text-xs font-semibold text-gray-600 hover:text-gray-800"
+            >
+              {showMarked ? "Hide marked items" : `Show marked items (${resolvedCount})`}
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={load}

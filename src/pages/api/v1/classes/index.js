@@ -2,6 +2,7 @@ import { stripSecrets } from "@/lib/stripSecrets";
 import { centerIdFilter, getSession, hasAccessToCenter } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { getTeacherClassIds } from "@/lib/teacherScope";
+import { ACTIVE_TEACHER_LINK } from "@/lib/employment";
 
 function parseOptionalInt(value) {
   if (value === null || value === undefined || value === "") return null;
@@ -44,7 +45,7 @@ export default async function handler(req, res) {
 
     const classes = await prisma.classRoom.findMany({
       where,
-      include: { children: true, teachers: { include: { teacher: true } } },
+      include: { children: true, teachers: { where: ACTIVE_TEACHER_LINK, include: { teacher: true } } },
     });
     return res.status(200).json(classes);
   }

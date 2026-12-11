@@ -1818,76 +1818,7 @@ export default function StudentListWorkspace({ Layout, profileHref = (id) => `/a
           </div>
         ) : null}
 
-        <div style={{ marginTop: 16, padding: 14, borderRadius: 12, border: "1px solid var(--admin-border)", background: "var(--admin-bg-secondary)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 800, color: "var(--admin-text)" }}>Document Report</div>
-              <div style={{ fontSize: 12, color: "var(--admin-text-muted)", marginTop: 2 }}>
-                Filter by document type, expiration date, and family before printing.
-              </div>
-            </div>
-            <button type="button" style={secondaryButtonStyle} onClick={printDocumentReport}>
-              Print Report
-            </button>
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10, marginTop: 12 }}>
-            <div>
-              <div style={filterLabelStyle}>Document Type</div>
-              <select value={docReportType} onChange={(e) => setDocReportType(e.target.value)} style={inputStyle}>
-                <option value="">All documents</option>
-                {CHILD_DOCUMENT_TYPES.map((type) => (
-                  <option key={type.field} value={type.field}>{type.label}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <div style={filterLabelStyle}>Family</div>
-              <input
-                value={docReportFamily}
-                onChange={(e) => setDocReportFamily(e.target.value)}
-                style={inputStyle}
-                placeholder="Family or child name"
-              />
-            </div>
-            <div>
-              <div style={filterLabelStyle}>Expiration From</div>
-              <input
-                type="date"
-                value={docReportExpirationFrom}
-                onChange={(e) => setDocReportExpirationFrom(e.target.value)}
-                style={inputStyle}
-              />
-            </div>
-            <div>
-              <div style={filterLabelStyle}>Expiration To</div>
-              <input
-                type="date"
-                value={docReportExpirationTo}
-                onChange={(e) => setDocReportExpirationTo(e.target.value)}
-                style={inputStyle}
-              />
-            </div>
-          </div>
-          <div style={{ marginTop: 10, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <span style={{ fontSize: 12, color: "var(--admin-text-muted)", fontWeight: 700 }}>
-              {documentReportRows.length} matching document{documentReportRows.length === 1 ? "" : "s"}
-            </span>
-            {(docReportType || docReportFamily || docReportExpirationFrom || docReportExpirationTo) && (
-              <button
-                type="button"
-                onClick={() => {
-                  setDocReportType("");
-                  setDocReportFamily("");
-                  setDocReportExpirationFrom("");
-                  setDocReportExpirationTo("");
-                }}
-                style={{ ...secondaryButtonStyle, fontSize: 12, padding: "7px 10px" }}
-              >
-                Clear Report Filters
-              </button>
-            )}
-          </div>
-        </div>
+        {/* Document Report section removed (client sheet 10-29 (15)). */}
 
         {error && !modalOpen ? <ErrorBanner message={error} /> : null}
 

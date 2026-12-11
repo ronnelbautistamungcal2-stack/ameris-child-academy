@@ -20,8 +20,9 @@ export function PlanHeader({ plan }) {
   const c = plan.child;
   const facts = [
     ["Plan Start Date", formatDate(plan.startDate)],
-    ["Review Schedule", scheduleLabel(plan.reviewSchedule) || "—"],
-    ["Next Review Date", formatDate(plan.nextReviewDate)],
+    // A typed review date (client sheet 10-29 (15)); older plans keep their schedule.
+    ...(plan.reviewDate ? [] : [["Review Schedule", scheduleLabel(plan.reviewSchedule) || "—"]]),
+    [plan.reviewDate ? "Review Date" : "Next Review Date", formatDate(plan.nextReviewDate)],
   ];
   return (
     <div className={`${card} flex flex-col gap-4 p-4 lg:flex-row lg:items-center`}>

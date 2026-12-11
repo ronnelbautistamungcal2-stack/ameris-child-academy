@@ -382,7 +382,11 @@ function StudentAttendance({ children, classes, centerId, onCheck, onMoveToday, 
                               className={`${control} w-36 py-1 text-xs`}
                             >
                               <option value="">Move to...</option>
-                              {classes.filter((r) => r.id !== child.classRoomId).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                              {/* Leave out the room they're in today, not their home room, so a
+                                  child moved for the day can go back (client sheet 10-29 (15)). */}
+                              {classes.filter((r) => r.id !== (att?.classRoomId || child.classRoomId)).map((r) => (
+                                <option key={r.id} value={r.id}>{r.name}{r.id === child.classRoomId ? " (home room)" : ""}</option>
+                              ))}
                             </select>
                           ) : (
                             <button type="button" disabled={state !== "IN"} onClick={() => setMoving(child.id)} title={state !== "IN" ? "Check the child in first" : ""} className="w-28 rounded-md bg-sky-100 px-3 py-1 text-xs font-bold text-sky-800 disabled:opacity-50">

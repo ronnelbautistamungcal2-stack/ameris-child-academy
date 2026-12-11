@@ -109,6 +109,7 @@ export default function NotificationBell({ userId }) {
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [toasts, setToasts] = useState([]);
+  const [expandedId, setExpandedId] = useState("");
   const [browserAlertsEnabled, setBrowserAlertsEnabled] = useState(false);
   const [browserAlertsSupported, setBrowserAlertsSupported] = useState(false);
   const dropdownRef = useRef(null);
@@ -207,8 +208,15 @@ export default function NotificationBell({ userId }) {
         // Silently fail
       }
     }
+    // A notification with nowhere better to go than the dashboard (a coach's
+    // note on a supply request, say) opens up in place so the whole message
+    // can be read (client sheet 10-29 (15)).
+    if (!notification.link || notification.link === "/dashboard") {
+      setExpandedId((current) => (current === notification.id ? "" : notification.id));
+      return;
+    }
     setOpen(false);
-    if (notification.link) router.push(notification.link);
+    router.push(notification.link);
   }
 
   function dismissToast(toastId) {
@@ -217,8 +225,9 @@ export default function NotificationBell({ userId }) {
 
   function handleToastClick(toast) {
     dismissToast(toast._toastId);
-    if (toast.link) router.push(toast.link);
+    if (toast.link && toast.link !== "/dashboard") router.push(toast.link);
     else {
+      setExpandedId(toast.id || "");
       setOpen(true);
       fetchNotifications();
     }
@@ -355,7 +364,7 @@ export default function NotificationBell({ userId }) {
                         <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-sky-500" />
                       )}
                     </div>
-                    <p className="mt-0.5 line-clamp-2 text-xs text-gray-600 dark:text-gray-400">{n.body}</p>
+                    <p className={`mt-0.5 ${expandedId === n.id ? "whitespace-pre-wrap" : "line-clamp-2"} text-xs text-gray-600 dark:text-gray-400`}>{n.body}</p>
                     <p className="mt-1 text-[11px] text-gray-400">{timeAgo(n.createdAt)}</p>
                   </div>
                 </button>

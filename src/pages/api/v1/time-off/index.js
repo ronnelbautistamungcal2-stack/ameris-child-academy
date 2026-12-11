@@ -111,21 +111,26 @@ async function handlePost(req, res, session) {
   if (end < start) return res.status(400).json({ error: "endDate must be after startDate" });
 
   const unexcused = isUnexcusedType(type);
-  if (unexcused && !isManagerRole(session.user.role)) {
-    return res.status(403).json({ error: "Only admins and coaches can record unexcused time off" });
+  // A coach's "Enter time off" for someone else, marked excused (client sheet
+  // 10-29 (15)): recorded already approved, like an unexcused entry, but as
+  // ordinary time off.
+  const excusedEntry = String(type || "").trim().toUpperCase() === "EXCUSED";
+  const managerEntry = unexcused || excusedEntry;
+  if (managerEntry && !isManagerRole(session.user.role)) {
+    return res.status(403).json({ error: "Only admins and coaches can enter time off for someone else" });
   }
-  if (unexcused && !userId) {
-    return res.status(400).json({ error: "userId is required for unexcused time off" });
+  if (managerEntry && !userId) {
+    return res.status(400).json({ error: "userId is required when entering time off for someone" });
   }
 
-  const targetUserId = unexcused ? userId : session.user.id;
+  const targetUserId = managerEntry ? userId : session.user.id;
 
   // A request spanning multiple calendar days is split into one row per
   // weekday (sharing a requestGroupId) so admins can approve or deny
   // individual days, while the employee still only fills out one form.
   // Unexcused entries are single administrative records, so they're never
   // split even if they span multiple days.
-  const workdaySplit = unexcused ? null : splitTimeOffRangeIntoWorkdays(start, end, tzOffsetMinutes);
+  const workdaySplit = managerEntry ? null : splitTimeOffRangeIntoWorkdays(start, end, tzOffsetMinutes);
   if (workdaySplit && workdaySplit.length === 0) {
     return res.status(400).json({ error: "Selected range doesn't include any weekdays" });
   }
@@ -138,7 +143,7 @@ async function handlePost(req, res, session) {
     centerId,
     type: unexcused ? "UNEXCUSED" : normalizeTimeOffType(type),
     reason: reason || null,
-    ...(unexcused
+    ...(managerEntry
       ? {
           status: "APPROVED",
           coverageName: String(coverageName || "").trim() || null,

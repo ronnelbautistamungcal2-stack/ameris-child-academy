@@ -42,6 +42,11 @@ export const TIME_SHEET_KINDS = {
 };
 
 export function startOfLocalDay(value) {
+  // A "YYYY-MM-DD" from a date picker is that day on the server's clock.
+  // new Date("2026-11-30") is UTC midnight, which is still Nov 29 in Mountain
+  // Time, so a report to 11/30 left out the 30th (client sheet 10-29 (15)).
+  const m = typeof value === "string" && /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   const d = new Date(value);
   d.setHours(0, 0, 0, 0);
   return d;

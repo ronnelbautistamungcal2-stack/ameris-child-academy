@@ -76,7 +76,7 @@ export default async function handler(req, res) {
             type: "SYSTEM",
             title: `Note on your supply request: ${updated.item}`,
             body: `${session.user.name || "Your coach"}: ${data.reviewNote}`,
-            link: "/dashboard",
+            link: null,
             metadata: { supplyRequestId: id },
           },
         });

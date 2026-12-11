@@ -5,6 +5,7 @@ import prisma from "@/lib/prisma";
 import { goalStatus, levelForStatus, sopPercent } from "@/lib/sop";
 import { canViewChildReport } from "@/lib/reportAccess";
 import { canUseChild } from "@/lib/sopServer";
+import { ACTIVE_TEACHER_LINK } from "@/lib/employment";
 
 // Student Performance Report (client mockups 2026-10-02), the same report
 // for parents, teachers, coaches and Student Support.
@@ -63,7 +64,7 @@ export default async function handler(req, res) {
         parentId: true,
         enrollmentStartDate: true,
         guardians: { select: { guardianId: true } },
-        classRoom: { select: { name: true, teachers: { select: { teacher: { select: { name: true, email: true } } } } } },
+        classRoom: { select: { name: true, teachers: { where: ACTIVE_TEACHER_LINK, select: { teacher: { select: { name: true, email: true } } } } } },
       },
     });
     if (!child || !(await canViewChildReport(session.user, child))) return res.status(404).json({ error: "Child not found" });

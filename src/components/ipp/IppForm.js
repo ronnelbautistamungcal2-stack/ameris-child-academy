@@ -34,6 +34,7 @@ function formFromPlan(plan) {
       childId: "",
       startDate: toInputDate(new Date()),
       reviewSchedule: "",
+      reviewDate: "",
       status: "ACTIVE",
       planType: "",
       focusArea: "",
@@ -47,6 +48,8 @@ function formFromPlan(plan) {
     childId: plan.child.id,
     startDate: toInputDate(plan.startDate),
     reviewSchedule: plan.reviewSchedule,
+    // Older plans used a schedule; show their next review day to keep or change.
+    reviewDate: plan.reviewDate || plan.nextReviewDate ? toInputDate(plan.reviewDate || plan.nextReviewDate) : "",
     status: plan.status,
     planType: plan.planType,
     focusArea: plan.focusArea,
@@ -202,11 +205,10 @@ export default function IppForm({ plan }) {
             <input type="date" value={form.startDate} onChange={(e) => set({ startDate: e.target.value })} className={`${input} mt-1`} />
           </label>
           <label className={label}>
-            Review Schedule{req}
-            <select value={form.reviewSchedule} onChange={(e) => set({ reviewSchedule: e.target.value })} className={`${input} mt-1`}>
-              <option value="">Select review schedule...</option>
-              {IPP_REVIEW_SCHEDULES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-            </select>
+            Review Date{req}
+            {/* The day to review the plan, typed in rather than a schedule
+                (client sheet 10-29 (15)). */}
+            <input type="date" value={form.reviewDate} min={form.startDate || undefined} onChange={(e) => set({ reviewDate: e.target.value })} className={`${input} mt-1`} />
           </label>
           <label className={label}>
             Status{req}
@@ -216,10 +218,12 @@ export default function IppForm({ plan }) {
           </label>
           <label className={`${label} md:col-span-1`}>
             Plan Type
-            <select value={form.planType} onChange={(e) => set({ planType: e.target.value })} className={`${input} mt-1`}>
-              <option value="">Select plan type...</option>
-              {withValue(IPP_PLAN_TYPES, form.planType).map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
+            {/* Typed in, with the usual types offered as suggestions (client
+                sheet 10-29 (15)). */}
+            <input list="ipp-plan-types" value={form.planType} maxLength={80} placeholder="Type a plan type" onChange={(e) => set({ planType: e.target.value })} className={`${input} mt-1`} />
+            <datalist id="ipp-plan-types">
+              {IPP_PLAN_TYPES.map((t) => <option key={t} value={t} />)}
+            </datalist>
           </label>
           <label className={`${label} md:col-span-2`}>
             Plan Focus Area

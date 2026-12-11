@@ -6,6 +6,7 @@ import prisma from "@/lib/prisma";
 import { EMPLOYEE_ROLES, hasAnyRole, roleLabel } from "@/lib/roles";
 import { averagePercent, childStatus, levelForStatus, sopPercent } from "@/lib/sop";
 import { teacherPerformance } from "@/lib/teacherPerformance";
+import { ACTIVE_TEACHER_LINK } from "@/lib/employment";
 
 // Center Performance Overview (client mockups 2026-10-02) for one center and
 // date range: a row per staff member (the Staff Performance Overview) and per
@@ -154,7 +155,7 @@ export default async function handler(req, res) {
         photoUrl: true,
         parent: { select: { name: true, email: true } },
         guardians: { where: { isPrimary: true }, select: { guardian: { select: { name: true, email: true } } } },
-        classRoom: { select: { name: true, teachers: { select: { teacher: { select: { id: true, name: true, email: true } } } } } },
+        classRoom: { select: { name: true, teachers: { where: ACTIVE_TEACHER_LINK, select: { teacher: { select: { id: true, name: true, email: true } } } } } },
       },
       orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
     });
@@ -171,7 +172,7 @@ export default async function handler(req, res) {
       }),
       prisma.behaviorPlan.findMany({
         where: { childId: { in: childIds }, status: { in: CURRENT_IPP_STATUSES } },
-        select: { childId: true, status: true, startDate: true, reviewSchedule: true, reviewedAt: true, createdAt: true },
+        select: { childId: true, status: true, startDate: true, reviewSchedule: true, reviewDate: true, reviewedAt: true, createdAt: true },
       }),
       prisma.activityLog.findMany({
         where: { childId: { in: childIds }, createdAt: { gte: since }, type: { in: ["BEHAVIOR", "CHARACTER_HIGHLIGHT"] } },

@@ -67,7 +67,7 @@ export function EventCard({ event, action, onOpen, selected }) {
         <div className={`text-lg font-black ${NAVY}`}>
           {event.signedUpCount ?? 0} / {event.volunteersNeeded ?? "—"}
         </div>
-        <div className="text-[11px] text-gray-600 dark:text-gray-300">Volunteers Needed</div>
+        <div className="text-[11px] text-gray-600 dark:text-gray-300">Volunteers</div>
       </div>
       {onOpen ? <span className={`text-xl ${BLUE}`} aria-hidden="true">›</span> : null}
     </div>

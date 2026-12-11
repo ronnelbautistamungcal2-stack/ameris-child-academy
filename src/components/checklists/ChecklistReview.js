@@ -22,6 +22,7 @@ const STATUS_OPTIONS = [
   { value: "NOT_STARTED", label: "Not Started" },
   { value: "ABSENT", label: "Absent" },
   { value: "NO_CHECKLIST", label: "No Checklist" },
+  { value: "NOT_SCHEDULED", label: "Not Scheduled" },
   { value: "CLOSED", label: "Center Closed" },
 ];
 const AVATAR_TONES = [
@@ -68,6 +69,7 @@ function formatUpdated(value) {
 function CompletionCell({ row }) {
   if (row.status === "ABSENT") return <span className="font-bold text-red-600">Absent</span>;
   if (row.status === "CLOSED") return <span className="text-gray-500">Center closed</span>;
+  if (row.status === "NOT_SCHEDULED") return <span className="text-gray-500">Not scheduled</span>;
   if (row.pct == null) return <span className="text-gray-500">No checklist</span>;
   const bar = row.pct >= 80 ? "bg-emerald-500" : row.pct >= 50 ? "bg-amber-400" : "bg-red-500";
   return (

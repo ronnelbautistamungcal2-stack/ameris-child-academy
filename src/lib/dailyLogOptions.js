@@ -73,6 +73,30 @@ export function ippSummary(details = {}) {
   return ["IPP log", details.goalTitle, details.tactic, details.observation].filter(Boolean).join(" • ");
 }
 
+// Since client sheet 15 (row 45) Character Highlights come from the Character
+// Guide: details.characterHighlightType is the guide category's name, with
+// behaviorId / behaviorName / branchTitle / reward. Older entries hold one of
+// the codes above.
 export function characterHighlightLabel(value) {
-  return CHARACTER_HIGHLIGHT_TYPE_OPTIONS.find((o) => o.value === value)?.label || "Character Highlight";
+  return CHARACTER_HIGHLIGHT_TYPE_OPTIONS.find((o) => o.value === value)?.label || value || "Character Highlight";
+}
+
+/** One line describing a Character Highlight entry's details. */
+export function characterHighlightSummary(details = {}) {
+  const parts = [];
+  if (details.behaviorName) parts.push(details.behaviorName);
+  else if (details.characterHighlightType) parts.push(characterHighlightLabel(details.characterHighlightType));
+  if (details.branchTitle && details.branchTitle !== details.behaviorName) parts.push(details.branchTitle);
+  if (details.reward) parts.push(details.reward);
+  return parts.join(" • ");
+}
+
+/**
+ * Character Highlight types for a report chart ({ type } rows): the types
+ * logged, or the older fixed list when nothing is logged yet.
+ */
+export function characterHighlightTypeOptions(entries = []) {
+  const seen = new Set(entries.map((e) => e.type || "OTHER"));
+  if (!seen.size) return CHARACTER_HIGHLIGHT_TYPE_OPTIONS;
+  return [...seen].map((value) => ({ value, label: characterHighlightLabel(value) })).sort((a, b) => a.label.localeCompare(b.label));
 }

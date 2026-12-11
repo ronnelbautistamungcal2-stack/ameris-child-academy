@@ -1,4 +1,4 @@
-import { courseCorrectionSummary, ippSummary } from "@/lib/dailyLogOptions";
+import { characterHighlightSummary, courseCorrectionSummary, ippSummary } from "@/lib/dailyLogOptions";
 import { SkeletonTable } from "@/components/ui/Skeleton";
 import { apiJson } from "@/lib/api";
 import { isCurrentlyEnrolled, useReportFilters } from "@/components/reports/ReportFilters";
@@ -414,16 +414,6 @@ const TOILETING_TYPE_LABELS = {
   ACCIDENT: "Accident",
 };
 
-const CHARACTER_HIGHLIGHT_TYPE_LABELS = {
-  BROTHERS_KEEPER: "Brother's Keeper",
-  CHAMPION_OF_VIRTUE: "Champion of Virtue",
-  FULL_REPENTANCE: "Full Repentance",
-  CHAMPION_OF_OBEDIENCE: "Champion of Obedience",
-  CHAMPION_OF_RESPECT: "Champion of Respect",
-  CHAMPION_OF_HONESTY: "Champion of Honesty",
-  OTHER: "Other",
-};
-
 function filterByDateRange(items, from, to, field = "createdAt") {
   const f = from ? new Date(from) : null;
   const t = to ? new Date(to) : null;
@@ -815,9 +805,8 @@ function ActivityLogEntry({ activity: a }) {
     }
     if (a.type === "CHARACTER_HIGHLIGHT") {
       const parts = [];
-      if (details.characterHighlightType) {
-        parts.push(CHARACTER_HIGHLIGHT_TYPE_LABELS[details.characterHighlightType] || details.characterHighlightType);
-      }
+      const summary = characterHighlightSummary(details);
+      if (summary) parts.push(summary);
       if (a.notes) parts.push(a.notes);
       return parts.join(" | ") || null;
     }

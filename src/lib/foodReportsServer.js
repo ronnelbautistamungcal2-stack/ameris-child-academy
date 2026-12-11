@@ -7,8 +7,8 @@ import {
   childrenGroupFor,
   claimAge,
   dateKeysBetween,
+  infantGroupFor,
   localDateKey,
-  logTime,
   mealKeyForLog,
   mealLabel,
 } from "@/lib/foodReports";
@@ -44,10 +44,12 @@ export async function feedingReportChildren(centerId) {
 }
 
 /**
- * Individual Infant Feeding Report: bottles (time, offered, consumed) from the
- * teacher's Log Activity, meals from the meal logs with the components and
- * amounts from the kitchen's Infant Portions, and milk/formula from the
- * child's feeding plan.
+ * Individual Infant Feeding Report, from what the kitchen recorded on Infant
+ * Portions only (client sheet 15, row 7): one line per meal or snack with the
+ * bottle (the breast milk / formula portion) and the other components served.
+ * Nothing comes from the teacher's Log Activity, so there is no separate
+ * bottle line and no "consumed" amount. Milk/formula comes from the child's
+ * feeding plan.
  */
 export async function infantFeedingReport({ centerId, childId, from, to }) {
   const child = await prisma.child.findFirst({
@@ -55,13 +57,7 @@ export async function infantFeedingReport({ centerId, childId, from, to }) {
     select: { id: true, firstName: true, lastName: true, birthDate: true, feedingPlan: true, classRoom: { select: { name: true } } },
   });
   if (!child) return null;
-  const [logs, portions] = await Promise.all([
-    prisma.activityLog.findMany({
-      where: { childId, type: { in: ["BOTTLE", "MEAL", "SNACK"] }, createdAt: localRange(from, to) },
-      orderBy: { createdAt: "asc" },
-    }),
-    prisma.infantPortion.findMany({ where: { childId, date: { gte: dbDate(from), lte: dbDate(to) } } }),
-  ]);
+  const portions = await prisma.infantPortion.findMany({ where: { childId, date: { gte: dbDate(from), lte: dbDate(to) } } });
   const menu = portions.length
     ? await prisma.menuItem.findMany({
         where: { centerId, kind: { in: ["SERVED", "PLANNED"] }, date: { gte: dbDate(from), lte: dbDate(to) } },
@@ -72,68 +68,29 @@ export async function infantFeedingReport({ centerId, childId, from, to }) {
     return (rows.find((m) => m.kind === "SERVED") || rows.find((m) => m.kind === "PLANNED"))?.item || "";
   };
   const formula = formulaOf(child);
+  const mealOrder = MEALS.map((m) => m.key);
 
   const days = {};
-  const dayOf = (key) => (days[key] ||= { date: key, rows: [] });
-  for (const log of logs) {
-    const details = log.details && typeof log.details === "object" ? log.details : {};
-    const time = logTime(log);
-    if (log.type === "BOTTLE") {
-      dayOf(localDateKey(log.createdAt)).rows.push({
-        time: time.label,
-        minutes: time.minutes,
-        activity: "Bottle",
-        // The client's sheet says "Formula" here; the brand is in the header.
-        milk: "Formula",
-        offered: details.amount || "",
-        consumed: details.consumed || "",
-        components: [],
-      });
-    } else {
-      const meal = mealKeyForLog(details);
-      const day = dayOf(localDateKey(log.createdAt));
-      if (meal && day.rows.some((r) => r.meal === meal)) continue;
-      day.rows.push({ time: time.label, minutes: time.minutes, meal, activity: meal ? mealLabel(meal) : details.meal || "Meal", milk: "", offered: "", consumed: "", components: [] });
-    }
-  }
-  // Kitchen portions fill in each meal's components (a meal the teacher didn't log still shows).
-  const mealOrder = MEALS.map((m) => m.key);
-  // Bottle offered (oz) is the formula portion the kitchen recorded (client
-  // request 2026-10-29): the day's formula portions, in meal order, go on the
-  // day's bottles in time order; extra portions become bottle rows of their own.
-  const formulaByDay = {};
   for (const p of portions) {
-    if (p.component !== "breastMilkOrFormula") continue;
-    (formulaByDay[p.date.toISOString().slice(0, 10)] ||= []).push(p);
-  }
-  for (const [date, list] of Object.entries(formulaByDay)) {
-    list.sort((a, b) => mealOrder.indexOf(a.meal) - mealOrder.indexOf(b.meal));
-    const bottles = dayOf(date).rows.filter((r) => r.activity === "Bottle").sort((a, b) => a.minutes - b.minutes);
-    list.forEach((p, i) => {
-      if (bottles[i]) bottles[i].offered = p.amount;
-      else dayOf(date).rows.push({ time: "", minutes: 10000 + mealOrder.indexOf(p.meal), activity: "Bottle", milk: "Formula", offered: p.amount, consumed: "", components: [] });
-    });
-  }
-  for (const p of portions) {
-    // Formula shows on the bottle rows only, as on the client's sheet.
-    if (p.component === "breastMilkOrFormula") continue;
     const date = p.date.toISOString().slice(0, 10);
-    const day = dayOf(date);
-    let row = day.rows.find((r) => r.meal === p.meal);
-    if (!row) {
-      row = { time: "", minutes: 10000 + mealOrder.indexOf(p.meal), meal: p.meal, activity: mealLabel(p.meal), milk: "", offered: "", consumed: "", components: [] };
-      day.rows.push(row);
+    const day = (days[date] ||= { date, rows: {} });
+    const row = (day.rows[p.meal] ||= { meal: p.meal, activity: mealLabel(p.meal), milk: "", offered: "", components: [] });
+    if (p.component === "breastMilkOrFormula") {
+      // The client's sheet says "Formula" here; the brand is in the header.
+      row.milk = "Formula";
+      row.offered = p.amount;
+    } else {
+      const order = componentsFor(p.meal, p.ageGroup).indexOf(p.component);
+      row.components.push({ order, text: `${itemFor(date, p.meal, p.ageGroup, p.component) || COMPONENTS[p.component]} — ${p.amount}` });
     }
-    const order = componentsFor(p.meal, p.ageGroup).indexOf(p.component);
-    row.components.push({ order, text: `${itemFor(date, p.meal, p.ageGroup, p.component) || COMPONENTS[p.component]} — ${p.amount}` });
   }
   const list = Object.values(days)
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((d) => ({
       date: d.date,
-      rows: d.rows
-        .sort((a, b) => a.minutes - b.minutes)
-        .map(({ minutes, meal, components, ...r }) => ({ ...r, components: components.sort((a, b) => a.order - b.order).map((c) => c.text) })),
+      rows: Object.values(d.rows)
+        .sort((a, b) => mealOrder.indexOf(a.meal) - mealOrder.indexOf(b.meal))
+        .map(({ meal, components, ...r }) => ({ ...r, components: components.sort((a, b) => a.order - b.order).map((c) => c.text) })),
     }));
   return {
     child: {
@@ -169,13 +126,45 @@ async function mealLogsByDay(centerId, from, to) {
 }
 
 /**
- * Meal Production Record for one meal: the components actually served (kitchen
- * menu), the planned number served per age group (typed in) and the actual
- * number served (children whose meal the teachers logged).
+ * The age group a child counts in on a day: an infant group under 12 months,
+ * else the center's children group for their age, else the nearest one (a
+ * child older than every set range counts in the oldest). Children with no
+ * birth date count in the first children group.
+ */
+function servingGroupFor(groups, months) {
+  const children = groups.filter((g) => !g.key.endsWith("Infants"));
+  if (months == null) return children[0]?.key || null;
+  if (months < 12) {
+    const infant = infantGroupFor(months);
+    if (groups.some((g) => g.key === infant)) return infant;
+  }
+  const exact = childrenGroupFor(children, months);
+  if (exact) return exact;
+  let best = null;
+  let bestGap = Infinity;
+  for (const g of children) {
+    const m = /^children-(\d+)-(\d+)$/.exec(g.key);
+    if (!m) return g.key;
+    const gap = months < Number(m[1]) ? Number(m[1]) - months : months - Number(m[2]);
+    if (gap < bestGap) {
+      best = g.key;
+      bestGap = gap;
+    }
+  }
+  return best;
+}
+
+/**
+ * Meal Production Record for one meal, one sheet per age group (client sheet
+ * 15, rows 5-6): the components actually served to that group (kitchen menu),
+ * the planned number served (typed in) and the actual number served — the
+ * children in that group whose meal is on the Meal Claim that day. Every
+ * child on the claim is counted in exactly one group, so the groups add up to
+ * the claim's total. Infant groups are listed only when they have something.
  */
 export async function mealProductionReport({ centerId, meal, from, to }) {
   const center = await prisma.center.findUnique({ where: { id: centerId }, select: { id: true, name: true, mealAgeGroups: true, careSchedule: true } });
-  const groups = ageGroupsFor(center).filter((g) => !g.key.endsWith("Infants"));
+  const allGroups = ageGroupsFor(center);
   const [menu, planned, served] = await Promise.all([
     prisma.menuItem.findMany({ where: { centerId, meal, kind: "SERVED", date: { gte: dbDate(from), lte: dbDate(to) } } }),
     prisma.mealProductionCount.findMany({ where: { centerId, meal, date: { gte: dbDate(from), lte: dbDate(to) } } }),
@@ -186,32 +175,43 @@ export async function mealProductionReport({ centerId, meal, from, to }) {
     (await prisma.child.findMany({ where: { id: { in: childIds } }, select: { id: true, birthDate: true } })).map((c) => [c.id, c.birthDate]),
   );
   // Only the days the center is open (Care & Schedule), client request 2026-10-29.
-  const rows = dateKeysBetween(from, to).filter((date) => isCenterOpenOn(center, date)).map((date) => {
-    const components = [];
-    for (const g of groups) {
-      for (const component of componentsFor(meal, g.key)) {
-        const item = menu.find((m) => m.date.toISOString().slice(0, 10) === date && m.ageGroup === g.key && m.component === component)?.item;
-        if (item && !components.includes(item)) components.push(item);
-      }
-    }
-    const actual = Object.fromEntries(groups.map((g) => [g.key, 0]));
+  const dates = dateKeysBetween(from, to).filter((date) => isCenterOpenOn(center, date));
+  const actual = {}; // date -> group -> count
+  for (const date of dates) {
+    actual[date] = Object.fromEntries(allGroups.map((g) => [g.key, 0]));
     for (const id of served[date]?.[meal] || []) {
-      const key = childrenGroupFor(groups, ageInMonths(births[id], date));
-      if (key) actual[key] += 1;
+      const key = servingGroupFor(allGroups, ageInMonths(births[id], date));
+      if (key) actual[date][key] += 1;
     }
-    return {
-      date,
-      components,
-      planned: Object.fromEntries(groups.map((g) => [g.key, planned.find((p) => p.date.toISOString().slice(0, 10) === date && p.ageGroup === g.key)?.planned ?? null])),
-      actual,
-    };
-  });
+  }
+  const dayOf = (d) => d.toISOString().slice(0, 10);
+  const sheets = allGroups
+    .map((g) => {
+      const rows = dates.map((date) => {
+        const components = [];
+        for (const component of componentsFor(meal, g.key)) {
+          const item = menu.find((m) => dayOf(m.date) === date && m.ageGroup === g.key && m.component === component)?.item;
+          if (item && !components.includes(item)) components.push(item);
+        }
+        return {
+          date,
+          components,
+          planned: planned.find((p) => dayOf(p.date) === date && p.ageGroup === g.key)?.planned ?? null,
+          actual: actual[date][g.key],
+        };
+      });
+      return {
+        group: { key: g.key, label: g.label.replace(" Years", ""), infant: g.key.endsWith("Infants") },
+        componentColumns: Math.max(3, ...rows.map((r) => r.components.length)),
+        rows,
+      };
+    })
+    .filter((s) => !s.group.infant || s.rows.some((r) => r.components.length || r.planned != null || r.actual));
   return {
     center: { id: center.id, name: center.name },
     meal: { key: meal, label: mealLabel(meal) },
-    groups: groups.map((g) => ({ key: g.key, label: g.label.replace(" Years", "") })),
-    componentColumns: Math.max(3, ...rows.map((r) => r.components.length)),
-    rows,
+    groups: sheets.map((s) => s.group),
+    sheets,
   };
 }
 

@@ -163,7 +163,7 @@ export default async function handler(req, res) {
       canTrack,
       characterHighlights: logs
         .filter((l) => l.type === "CHARACTER_HIGHLIGHT")
-        .map((l) => ({ id: l.id, label: characterHighlightLabel(l.details?.characterHighlightType), date: dayKey(l.createdAt), notes: l.notes || "", loggedBy: l.recordedBy?.name || l.recordedBy?.email || "" })),
+        .map((l) => ({ id: l.id, label: l.details?.behaviorName || characterHighlightLabel(l.details?.characterHighlightType), date: dayKey(l.createdAt), notes: l.notes || "", loggedBy: l.recordedBy?.name || l.recordedBy?.email || "" })),
       courseCorrections: logs
         .filter((l) => l.type === "BEHAVIOR" && l.details?.kind !== "DAILY_GRADE")
         .map((l) => ({

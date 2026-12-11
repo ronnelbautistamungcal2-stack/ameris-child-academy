@@ -2,7 +2,7 @@ import DailyLogPhotos from "@/components/dailyLog/DailyLogPhotos";
 import CoachLayout from "@/components/coach/CoachLayout";
 import ActivityPhotos from "@/components/reports/ActivityPhotos";
 import DailyLogForm from "@/components/dailyLog/DailyLogForm";
-import { courseCorrectionSummary, ippSummary } from "@/lib/dailyLogOptions";
+import { characterHighlightSummary, courseCorrectionSummary, ippSummary } from "@/lib/dailyLogOptions";
 import { formatClock as formatClock12 } from "@/lib/childProfile";
 import { SkeletonTable } from "@/components/ui/Skeleton";
 import { apiJson } from "@/lib/api";
@@ -371,6 +371,7 @@ function buildFormFromActivity(activity) {
       guideSummary: details.behaviorId ? courseCorrectionSummary(details) : "",
       toiletingType: details.toiletingType || "SUCCESS",
       characterHighlightType: details.characterHighlightType || "BROTHERS_KEEPER",
+      highlightSummary: characterHighlightSummary(details),
     },
     dailyGrade: extractDailyGrade(details),
     domainScores: extractDomainScores(details),
@@ -571,7 +572,7 @@ function formatActivitySummary(activity) {
     return `${label || "Toileting"}${mediaCount ? ` | ${mediaCount} photo${mediaCount === 1 ? "" : "s"}` : ""}`;
   }
   if (activity?.type === "CHARACTER_HIGHLIGHT") {
-    const label = CHARACTER_HIGHLIGHT_TYPE_OPTIONS.find((option) => option.value === details.characterHighlightType)?.label;
+    const label = characterHighlightSummary(details);
     return `${label || "Character Highlight"}${mediaCount ? ` | ${mediaCount} photo${mediaCount === 1 ? "" : "s"}` : ""}`;
   }
   return mediaCount ? `${mediaCount} photo${mediaCount === 1 ? "" : "s"}` : "Logged entry";
@@ -1950,7 +1951,12 @@ function ActivityComposer({
                   </>
                 ) : null}
 
-                {supportsCharacterHighlightDetails(form.type) ? (
+                {supportsCharacterHighlightDetails(form.type) && !CHARACTER_HIGHLIGHT_TYPE_OPTIONS.some((o) => o.value === form.fields.characterHighlightType) ? (
+                  // A Character Guide highlight keeps what was picked when it was logged.
+                  <Field label="Character Highlight" style={{ minWidth: 0 }}>
+                    <div style={{ ...inputStyle, background: "transparent" }}>{form.fields.highlightSummary || form.fields.characterHighlightType}</div>
+                  </Field>
+                ) : supportsCharacterHighlightDetails(form.type) ? (
                   <Field label="Type" style={{ minWidth: 0 }}>
                     <select
                       value={form.fields.characterHighlightType}

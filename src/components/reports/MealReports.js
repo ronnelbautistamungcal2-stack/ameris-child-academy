@@ -104,11 +104,11 @@ export function InfantFeedingReport() {
             <div><span className="inline-block w-24 text-gray-600">Age group</span>{data.child.ageGroup}</div>
             <div><span className="inline-block w-24 text-gray-600">Classroom</span>{data.child.classroom || "—"}</div>
           </div>
-          <p className="px-6 pb-2 text-xs italic text-gray-500">Kitchen measures portions; teacher logs service time and bottles.</p>
+          <p className="px-6 pb-2 text-xs italic text-gray-500">From the portions the kitchen recorded on Infant Portions.</p>
           <table className="w-full min-w-[820px] border-collapse text-sm">
             <thead>
               <tr className={HEAD}>
-                {["Time served", "Activity", "Milk/formula", "Bottle offered (oz)", "Bottle consumed (oz)", ...Array.from({ length: cols }, (_, i) => `Component ${i + 1} / served`)].map((h) => (
+                {["Meal / snack", "Milk/formula", "Bottle offered (oz)", ...Array.from({ length: cols }, (_, i) => `Component ${i + 1} / served`)].map((h) => (
                   <th key={h} className="px-3 py-2 text-left text-xs font-bold">{h}</th>
                 ))}
               </tr>
@@ -116,20 +116,18 @@ export function InfantFeedingReport() {
             <tbody>
               {data.days.map((day) => (
                 <Fragment key={day.date}>
-                  <tr className={BAND}><td colSpan={5 + cols} className="px-3 py-1 text-xs font-bold">{dayHeading(day.date)}</td></tr>
+                  <tr className={BAND}><td colSpan={3 + cols} className="px-3 py-1 text-xs font-bold">{dayHeading(day.date)}</td></tr>
                   {day.rows.map((r, i) => (
                     <tr key={i} className={ZEBRA}>
-                      <td className="px-3 py-1.5 text-right">{r.time}</td>
                       <td className="px-3 py-1.5">{r.activity}</td>
                       <td className="px-3 py-1.5">{r.milk}</td>
                       <td className="px-3 py-1.5 text-center">{r.offered}</td>
-                      <td className="px-3 py-1.5 text-center">{r.consumed}</td>
                       {Array.from({ length: cols }, (_, j) => <td key={j} className="px-3 py-1.5">{r.components[j] || ""}</td>)}
                     </tr>
                   ))}
                 </Fragment>
               ))}
-              {!data.days.length ? <tr><td colSpan={5 + cols} className="px-3 py-6 text-center text-gray-500">No bottles, meals or infant portions were recorded for this child in this date range.</td></tr> : null}
+              {!data.days.length ? <tr><td colSpan={3 + cols} className="px-3 py-6 text-center text-gray-500">The kitchen didn't record any portions for this child in this date range.</td></tr> : null}
             </tbody>
           </table>
         </ReportSheet>
@@ -142,6 +140,7 @@ export function MealProductionReport() {
   const { centers, centerId, setCenterId, centerName } = useReportCenters();
   const [meal, setMeal] = useState("breakfast");
   const [range, setRange] = useState(() => monthRange());
+  const [ageGroup, setAgeGroup] = useState("");
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [savingKey, setSavingKey] = useState("");
@@ -160,12 +159,15 @@ export function MealProductionReport() {
     load();
   }, [load]);
 
-  async function savePlanned(date, ageGroup, value) {
-    const key = `${date}|${ageGroup}`;
+  async function savePlanned(date, group, value) {
+    const key = `${date}|${group}`;
     setSavingKey(key);
     try {
-      const res = await apiJson("/api/v1/reports/meal-production", { method: "PUT", body: JSON.stringify({ centerId, meal, date, ageGroup, planned: value }) });
-      setData((d) => ({ ...d, rows: d.rows.map((r) => (r.date === date ? { ...r, planned: { ...r.planned, [ageGroup]: res.planned } } : r)) }));
+      const res = await apiJson("/api/v1/reports/meal-production", { method: "PUT", body: JSON.stringify({ centerId, meal, date, ageGroup: group, planned: value }) });
+      setData((d) => ({
+        ...d,
+        sheets: d.sheets.map((s) => (s.group.key === group ? { ...s, rows: s.rows.map((r) => (r.date === date ? { ...r, planned: res.planned } : r)) } : s)),
+      }));
     } catch (e) {
       setError(e.message || "Failed to save the planned number");
     } finally {
@@ -173,16 +175,54 @@ export function MealProductionReport() {
     }
   }
 
-  const cols = data?.componentColumns || 3;
-  const groups = data?.groups || [];
+  // One sheet per age group, or just the one picked (client sheet 15, row 5).
+  const sheets = (data?.sheets || []).filter((s) => !ageGroup || s.group.key === ageGroup);
+
+  function exportProduction() {
+    const sheetName = (g) => (g.infant ? g.label : `Ages ${g.label}`).replace(/[\\/?*[\]:]/g, "-").slice(0, 31);
+    exportToExcel(
+      `meal-production-${data.meal.key}-${data.from}-to-${data.to}`,
+      sheets.map((s) => ({
+        name: sheetName(s.group),
+        headers: ["Service date", "Day", ...Array.from({ length: s.componentColumns }, (_, i) => `Component ${i + 1}`), "Planned # Served", "Actual # Served"],
+        rows: [
+          ...s.rows.map((r) => {
+            const d = new Date(`${r.date}T00:00:00`);
+            return [
+              d.toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" }),
+              d.toLocaleDateString("en-US", { weekday: "short" }),
+              ...Array.from({ length: s.componentColumns }, (_, i) => r.components[i] || ""),
+              r.planned ?? "",
+              r.actual,
+            ];
+          }),
+          ["Total", "", ...Array.from({ length: s.componentColumns }, () => ""), s.rows.reduce((n, r) => n + (r.planned || 0), 0), s.rows.reduce((n, r) => n + r.actual, 0)],
+        ],
+      })),
+    ).catch((e) => setError(e.message || "Export failed"));
+  }
+
+  const actions = (
+    <button type="button" onClick={exportProduction} disabled={!sheets.length} className="rounded-lg border border-emerald-600 px-4 py-2 text-sm font-bold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">
+      Export to Excel
+    </button>
+  );
+
   return (
     <div className="space-y-4">
-      <ReportControls title="Meal Production Record">
+      <ReportControls title="Meal Production Record" actions={actions}>
         <CenterSelect centers={centers} centerId={centerId} setCenterId={setCenterId} />
         <label className="block text-sm font-bold">
           Meal / Snack
           <select value={meal} onChange={(e) => setMeal(e.target.value)} className={input}>
             {MEALS.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
+          </select>
+        </label>
+        <label className="block text-sm font-bold">
+          Age Group
+          <select value={ageGroup} onChange={(e) => setAgeGroup(e.target.value)} className={input}>
+            <option value="">All age groups</option>
+            {(data?.groups || []).map((g) => <option key={g.key} value={g.key}>{g.infant ? g.label : `Ages ${g.label}`}</option>)}
           </select>
         </label>
         <DateRange range={range} setRange={setRange} />
@@ -192,58 +232,68 @@ export function MealProductionReport() {
         <ReportMessage>Choose a center to generate the report.</ReportMessage>
       ) : !data ? (
         <ReportMessage>Loading…</ReportMessage>
+      ) : !sheets.length ? (
+        <ReportMessage>No age group to show for this meal.</ReportMessage>
       ) : (
-        <ReportSheet heading={centerName} title={`${data.meal.label} - Production Record`} subtitle={`${longDate(data.from)} – ${longDate(data.to)}`}>
-          {/* The headings stay in view while scrolling (client request 2026-10-29). */}
-          <div className="max-h-[75vh] overflow-auto print:max-h-none print:overflow-visible">
-          <table className="w-full min-w-[900px] border-collapse text-sm">
-            <thead className="sticky top-0 z-10 bg-white dark:bg-gray-900 print:static">
-              <tr>
-                <th colSpan={2 + cols} />
-                <th colSpan={groups.length} className="border-x border-t border-gray-800 px-2 py-1 text-center text-xs font-bold">Planned # Served</th>
-                <th colSpan={groups.length} className="border-x border-t border-gray-800 px-2 py-1 text-center text-xs font-bold">Actual # Served</th>
-              </tr>
-              <tr className={HEAD}>
-                <th className="px-3 py-2 text-left text-xs font-bold">Service date</th>
-                <th className="px-3 py-2 text-left text-xs font-bold">Day</th>
-                {Array.from({ length: cols }, (_, i) => <th key={i} className="px-3 py-2 text-left text-xs font-bold">Component {i + 1}</th>)}
-                {[...groups, ...groups].map((g, i) => <th key={`${g.key}-${i}`} className="px-2 py-2 text-center text-xs font-bold">Ages {g.label}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {data.rows.map((r) => {
-                const d = new Date(`${r.date}T00:00:00`);
-                return (
-                  <tr key={r.date} className={ZEBRA}>
-                    <td className="px-3 py-1 text-right">{d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}</td>
-                    <td className="px-3 py-1">{d.toLocaleDateString("en-US", { weekday: "short" })}</td>
-                    {Array.from({ length: cols }, (_, i) => <td key={i} className="px-3 py-1">{r.components[i] || ""}</td>)}
-                    {groups.map((g) => (
-                      <td key={g.key} className="px-1 py-0.5 text-center">
-                        <input
-                          key={`${r.date}-${g.key}-${r.planned[g.key] ?? ""}`}
-                          type="number"
-                          min="0"
-                          defaultValue={r.planned[g.key] ?? ""}
-                          disabled={savingKey === `${r.date}|${g.key}`}
-                          onBlur={(e) => {
-                            const value = e.target.value;
-                            if (value !== String(r.planned[g.key] ?? "")) savePlanned(r.date, g.key, value);
-                          }}
-                          aria-label={`Planned ${g.label} ${r.date}`}
-                          className="w-16 rounded border border-gray-300 bg-white px-1 py-0.5 text-right text-sm print:border-0 dark:border-gray-600 dark:bg-gray-800"
-                        />
-                      </td>
-                    ))}
-                    {groups.map((g) => <td key={g.key} className="px-2 py-1 text-right">{r.actual[g.key]}</td>)}
+        sheets.map((s) => (
+          <ReportSheet
+            key={s.group.key}
+            heading={centerName}
+            title={`${data.meal.label} - Production Record`}
+            subtitle={`${s.group.infant ? s.group.label : `Ages ${s.group.label}`} · ${longDate(data.from)} – ${longDate(data.to)}`}
+          >
+            {/* The headings stay in view while scrolling (client request 2026-10-29). */}
+            <div className="max-h-[75vh] overflow-auto print:max-h-none print:overflow-visible">
+              <table className="w-full min-w-[700px] border-collapse text-sm">
+                <thead className="sticky top-0 z-10 print:static">
+                  <tr className={HEAD}>
+                    <th className="px-3 py-2 text-left text-xs font-bold">Service date</th>
+                    <th className="px-3 py-2 text-left text-xs font-bold">Day</th>
+                    {Array.from({ length: s.componentColumns }, (_, i) => <th key={i} className="px-3 py-2 text-left text-xs font-bold">Component {i + 1}</th>)}
+                    <th className="px-2 py-2 text-center text-xs font-bold">Planned # Served</th>
+                    <th className="px-2 py-2 text-center text-xs font-bold">Actual # Served</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          </div>
-          <p className="px-6 py-2 text-xs text-gray-500">Only days the center is open are listed. Planned # served is typed in here. Actual # served counts the children whose {data.meal.label.toLowerCase()} a teacher logged on Log Activity.</p>
-        </ReportSheet>
+                </thead>
+                <tbody>
+                  {s.rows.map((r) => {
+                    const d = new Date(`${r.date}T00:00:00`);
+                    return (
+                      <tr key={r.date} className={ZEBRA}>
+                        <td className="px-3 py-1 text-right">{d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}</td>
+                        <td className="px-3 py-1">{d.toLocaleDateString("en-US", { weekday: "short" })}</td>
+                        {Array.from({ length: s.componentColumns }, (_, i) => <td key={i} className="px-3 py-1">{r.components[i] || ""}</td>)}
+                        <td className="px-1 py-0.5 text-center">
+                          <input
+                            key={`${r.date}-${s.group.key}-${r.planned ?? ""}`}
+                            type="number"
+                            min="0"
+                            defaultValue={r.planned ?? ""}
+                            disabled={savingKey === `${r.date}|${s.group.key}`}
+                            onBlur={(e) => {
+                              const value = e.target.value;
+                              if (value !== String(r.planned ?? "")) savePlanned(r.date, s.group.key, value);
+                            }}
+                            aria-label={`Planned ${s.group.label} ${r.date}`}
+                            className="w-16 rounded border border-gray-300 bg-white px-1 py-0.5 text-right text-sm print:border-0 dark:border-gray-600 dark:bg-gray-800"
+                          />
+                        </td>
+                        <td className="px-2 py-1 text-center">{r.actual}</td>
+                      </tr>
+                    );
+                  })}
+                  <tr className="bg-emerald-50 font-bold dark:bg-gray-800">
+                    <td colSpan={2 + s.componentColumns} className="px-3 py-1">Total</td>
+                    <td className="px-2 py-1 text-center">{s.rows.reduce((n, r) => n + (r.planned || 0), 0)}</td>
+                    <td className="px-2 py-1 text-center">{s.rows.reduce((n, r) => n + r.actual, 0)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p className="px-6 py-2 text-xs text-gray-500">
+              Only days the center is open are listed. Planned # served is typed in here. Actual # served counts the children in this age group whose {data.meal.label.toLowerCase()} is on the Meal Claim that day (age on that day).
+            </p>
+          </ReportSheet>
+        ))
       )}
     </div>
   );
@@ -287,10 +337,11 @@ export function MealClaimReport() {
     // over its meals, and the meal on the second.
     const childCols = ["Child First Name", "Child Last Name", "Date of Birth", "Age", "Classroom"];
     const dateLabel = (key) => new Date(`${key}T00:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "2-digit", day: "2-digit", year: "numeric" });
-    const totals = letters.map((m) => `${m.label} Total`);
+    // Meal letters (B, A, L, P, D, E) as on screen (client sheet 15, row 4).
+    const totals = letters.map((m) => `${m.letter} Total`);
     const headerRows = [
       [...childCols, ...data.dates.flatMap((d) => letters.map((_, i) => (i === 0 ? dateLabel(d) : ""))), ...totals],
-      [...childCols.map(() => ""), ...data.dates.flatMap(() => letters.map((m) => m.label)), ...totals.map(() => "")],
+      [...childCols.map(() => ""), ...data.dates.flatMap(() => letters.map((m) => m.letter)), ...totals.map(() => "")],
     ];
     const merges = [
       ...childCols.map((_, c) => ({ s: { r: 0, c }, e: { r: 1, c } })),
@@ -309,6 +360,12 @@ export function MealClaimReport() {
       ...data.dates.flatMap((d) => letters.map((m) => (r.cells[`${d}|${m.key}`] ? 1 : ""))),
       ...letters.map((m) => r.totals[m.key]),
     ]);
+    // The total rows from the printed claim.
+    const blankChild = childCols.slice(1).map(() => "");
+    body.push(
+      ["TOTAL MEALS SERVED", ...blankChild, ...data.dates.flatMap((d) => letters.map((m) => data.dayTotals[`${d}|${m.key}`] ?? 0)), ...data.summary.meals.map((m) => m.total)],
+      ["ANY MEAL SERVED THAT DAY", ...blankChild, ...data.dates.flatMap((d) => letters.map((_, i) => (i === 0 && data.anyMealDays.includes(d) ? 1 : ""))), data.summary.daysAnyMealServed, ...letters.slice(1).map(() => "")],
+    );
     const summary = data.summary.meals.map((m) => [m.label, m.total, m.days, Number(m.average.toFixed(1))]);
     exportToExcel(`meal-claim-${data.from}-to-${data.to}`, [
       { name: "Meal Claim", headerRows, merges, rows: body },

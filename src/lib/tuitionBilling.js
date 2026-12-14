@@ -2,31 +2,26 @@
  * Helpers for the parent Billing page. The statements and payments come from
  * /api/v1/billing/ledger (invoices, charges and payments); a row is
  * { id, date, description, appliesTo, amountCents, balanceCents?, status,
- * dueDate?, invoiceId? }. The card on file and billing preferences below are
- * still display-only until online payments exist.
+ * dueDate?, invoiceId? }.
  */
-
-/** Card on file. Replace with the payment-method record once one exists. */
-export const PAYMENT_METHODS = [
-  { id: "card-primary", brand: "Visa", last4: "1234", expMonth: 4, expYear: 2028, primary: true },
-];
-
-/** Family billing preferences. These are display-only until a table backs them. */
-export const BILLING_PREFERENCES = {
-  autopayEnrolled: false,
-  paperlessStatements: true,
-  emailNotifications: true,
-};
 
 export const STATEMENT_STATUS = {
   PAID: "Paid",
   OPEN: "Open",
-  SCHEDULED: "Scheduled",
+  PROCESSING: "Processing",
+  FAILED: "Failed",
+  RETURNED: "Returned",
 };
+
+/** "2026-09-15" is that day here, not midnight UTC (the 14th in the US). */
+function toDate(value) {
+  if (value instanceof Date) return value;
+  return new Date(/^\d{4}-\d{2}-\d{2}$/.test(String(value || "")) ? `${value}T00:00:00` : value);
+}
 
 /** "2026-09" — the key the period selector and every filter compare on. */
 export function monthKey(value) {
-  const date = value instanceof Date ? value : new Date(value);
+  const date = toDate(value);
   if (Number.isNaN(date.getTime())) return "";
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
@@ -42,7 +37,7 @@ export function formatMoney(cents) {
 
 /** "09/15/2026" — the compact form the ledger tables print. */
 export function formatLedgerDate(value) {
-  const date = value instanceof Date ? value : new Date(value);
+  const date = toDate(value);
   if (Number.isNaN(date.getTime())) return "—";
   return date.toLocaleDateString(undefined, {
     month: "2-digit",
@@ -53,7 +48,7 @@ export function formatLedgerDate(value) {
 
 /** "Sep 15, 2026" — the form the summary cards print. */
 export function formatLongDate(value) {
-  const date = value instanceof Date ? value : new Date(value);
+  const date = toDate(value);
   if (Number.isNaN(date.getTime())) return "—";
   return date.toLocaleDateString(undefined, {
     month: "short",
@@ -70,7 +65,7 @@ export function billingPeriodOptions(statements) {
     if (!key || seen.has(key)) continue;
     seen.set(key, {
       key,
-      label: new Date(row.date).toLocaleDateString(undefined, {
+      label: toDate(row.date).toLocaleDateString(undefined, {
         month: "long",
         year: "numeric",
       }),
@@ -91,7 +86,8 @@ export function rowsThroughPeriod(rows, periodKey) {
  * the cards can never disagree with the table underneath them.
  */
 export function summarizeBilling({ statements, payments, periodKey }) {
-  const open = statements.filter((row) => row.status === STATEMENT_STATUS.OPEN);
+  // A bank payment that is still clearing is still owed until it does.
+  const open = statements.filter((row) => row.status !== STATEMENT_STATUS.PAID);
   const openThroughPeriod = rowsThroughPeriod(open, periodKey);
 
   // A partly paid statement only counts what is still owed.
@@ -99,15 +95,19 @@ export function summarizeBilling({ statements, payments, periodKey }) {
   const currentBalanceCents = openThroughPeriod.reduce((total, row) => total + owed(row), 0);
   const totalBalanceDueCents = open.reduce((total, row) => total + owed(row), 0);
 
-  const nextDue = [...open]
-    .filter((row) => row.dueDate)
+  const nextDue = open
+    .filter((row) => row.dueDate && row.status === STATEMENT_STATUS.OPEN)
     .sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate))[0];
 
-  const lastPayment = rowsThroughPeriod(payments, periodKey)[0] || null;
+  const lastPayment = rowsThroughPeriod(
+    payments.filter((row) => row.status === STATEMENT_STATUS.PAID),
+    periodKey,
+  )[0] || null;
 
   return {
     currentBalanceCents,
     totalBalanceDueCents,
+    processingCents: open.reduce((total, row) => total + (row.processingCents || 0), 0),
     dueDate: nextDue?.dueDate || null,
     lastPayment,
   };

@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/router";
 import ParentLayout from "@/components/parent/ParentLayout";
 import { ParentEmpty } from "@/components/parent/ParentUI";
 import ResponsiveTable from "@/components/ui/ResponsiveTable";
 import Skeleton from "@/components/ui/Skeleton";
 import InvoiceView from "@/components/billing/InvoiceView";
+import PayInvoiceDialog from "@/components/billing/PayInvoiceDialog";
 import { apiJson } from "@/lib/api";
 import { formatAge } from "@/lib/ageUtils";
 import { buildParentMessageComposeHref } from "@/lib/parentSupport";
 import {
-  BILLING_PREFERENCES,
-  PAYMENT_METHODS,
   STATEMENT_STATUS,
   billingPeriodOptions,
   formatLedgerDate,
@@ -24,18 +24,37 @@ import {
 const TABS = [
   { key: "statements", label: "Billing Statements" },
   { key: "payments", label: "Payment History" },
-  { key: "scheduled", label: "Scheduled Payments" },
 ];
 
-const EMPTY_LEDGER = { statements: [], payments: [], scheduledPayments: [] };
+const EMPTY_LEDGER = { statements: [], payments: [], payOnline: false, payByBank: false };
+
+/** What to tell a parent who just came back from Stripe's payment page. */
+function paymentNotice(payment) {
+  const amount = formatMoney(payment.amountCents);
+  if (payment.status === "PAID") return { tone: "good", text: `Thank you. Your payment of ${amount} went through.` };
+  if (payment.status === "PROCESSING") {
+    return { tone: "good", text: `Thank you. Your bank payment of ${amount} is processing, which takes a few business days. You don't need to pay again.` };
+  }
+  if (payment.status === "FAILED") return { tone: "bad", text: `Your payment of ${amount} didn't go through. Please try again.` };
+  return { tone: "plain", text: "The payment wasn't finished, and nothing was charged." };
+}
+
+const NOTICE_TONES = {
+  good: "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/25 dark:text-emerald-200",
+  bad: "border-red-200 bg-red-50 text-red-800 dark:border-red-500/30 dark:bg-red-950/25 dark:text-red-200",
+  plain: "border-gray-200 bg-gray-50 text-gray-700 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-200",
+};
 
 export default function ParentBilling() {
+  const router = useRouter();
   const [centers, setCenters] = useState([]);
   const [children, setChildren] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("statements");
   const [openStatement, setOpenStatement] = useState(null);
+  const [paying, setPaying] = useState(null); // { invoiceId? }
+  const [notice, setNotice] = useState(null);
 
   // The family's invoices, charges and payments (client mockups 09-01/02).
   const [ledger, setLedger] = useState(EMPTY_LEDGER);
@@ -45,12 +64,27 @@ export default function ParentBilling() {
   );
   const [periodKey, setPeriodKey] = useState(() => monthKey(new Date()));
 
+  // Back from Stripe: ?payment=<id>. Check it first, so the balance is current.
+  const returnedPayment = typeof router.query.payment === "string" ? router.query.payment : "";
+  const [checkedPayment, setCheckedPayment] = useState("");
+
   useEffect(() => {
+    if (!router.isReady) return undefined;
+    // The address is cleaned up after the check; that isn't a reason to reload.
+    if (!returnedPayment && checkedPayment) return undefined;
     let cancelled = false;
 
     (async () => {
       setLoading(true);
       setError("");
+      if (returnedPayment) {
+        try {
+          const payment = await apiJson(`/api/v1/billing/online-payments/${encodeURIComponent(returnedPayment)}`, { method: "POST" });
+          if (!cancelled) setNotice(paymentNotice(payment));
+        } catch {
+          if (!cancelled) setNotice({ tone: "plain", text: "We couldn't check your payment just now. If you paid, it will show here in a few minutes, so please don't pay again yet." });
+        }
+      }
       try {
         const [billingRes, childrenRes, ledgerRes] = await Promise.all([
           apiJson("/api/v1/billing/summary").catch(() => ({ centers: [] })),
@@ -61,7 +95,8 @@ export default function ParentBilling() {
         setLedger({
           statements: ledgerRes?.statements || [],
           payments: ledgerRes?.payments || [],
-          scheduledPayments: ledgerRes?.scheduledPayments || [],
+          payOnline: Boolean(ledgerRes?.payOnline),
+          payByBank: Boolean(ledgerRes?.payByBank),
         });
         setCenters(
           Array.isArray(billingRes?.centers) ? billingRes.centers : [],
@@ -74,14 +109,21 @@ export default function ParentBilling() {
       } catch (e) {
         if (!cancelled) setError(e.message || "Failed to load billing details");
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+          if (returnedPayment) {
+            setCheckedPayment(returnedPayment);
+            router.replace("/parent/billing", undefined, { shallow: true });
+          }
+        }
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router.isReady, returnedPayment]);
 
   const summary = useMemo(
     () =>
@@ -92,10 +134,6 @@ export default function ParentBilling() {
       }),
     [ledger.statements, ledger.payments, periodKey],
   );
-
-  const autopayEnrolled =
-    centers.some((center) => center.autopayEnabled) ||
-    BILLING_PREFERENCES.autopayEnrolled;
 
   const billingSupportHref = buildParentMessageComposeHref({
     subject: "Billing support request",
@@ -113,39 +151,19 @@ export default function ParentBilling() {
     return billingSupportHref;
   }, [centers, billingSupportHref]);
 
-  // A center that has a card on file wins over the placeholder card.
-  const paymentMethods = useMemo(() => {
-    const live = centers
-      .filter((center) => center.cardLabel)
-      .map((center) => ({
-        id: center.centerId,
-        brand: center.cardLabel.split(" ")[0],
-        label: center.cardLabel,
-        hint: center.provider
-          ? `Billed through ${center.provider}`
-          : center.centerName,
-      }));
-    if (live.length) return live;
+  const rows = useMemo(
+    () => rowsThroughPeriod(tab === "payments" ? ledger.payments : ledger.statements, periodKey),
+    [tab, ledger, periodKey],
+  );
 
-    return PAYMENT_METHODS.map((method) => ({
-      id: method.id,
-      brand: method.brand,
-      label: `${method.brand} •••• ${method.last4}`,
-      hint: `Expires ${String(method.expMonth).padStart(2, "0")}/${method.expYear}`,
-    }));
-  }, [centers]);
-
-  const rows = useMemo(() => {
-    const source =
-      tab === "payments"
-        ? ledger.payments
-        : tab === "scheduled"
-          ? ledger.scheduledPayments
-          : ledger.statements;
-    // Scheduled charges are all in the future, so the period filter would
-    // always empty them out.
-    return rowsThroughPeriod(source, tab === "scheduled" ? "" : periodKey);
-  }, [tab, ledger, periodKey]);
+  // Invoices that can be paid online now, the soonest due first.
+  const payable = useMemo(
+    () =>
+      ledger.statements
+        .filter((row) => row.payableCents > 0)
+        .sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate))),
+    [ledger.statements],
+  );
 
   return (
     <ParentLayout title="Billing">
@@ -158,6 +176,12 @@ export default function ParentBilling() {
           />
 
           <div className="space-y-3 p-3 sm:p-4">
+            {notice ? (
+              <div role="status" className={`flex items-start justify-between gap-3 rounded-xl border p-4 text-sm ${NOTICE_TONES[notice.tone]}`}>
+                <span>{notice.text}</span>
+                <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss" className="text-lg leading-none">×</button>
+              </div>
+            ) : null}
             {error ? (
               <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-950/25 dark:text-red-200">
                 {error}
@@ -170,28 +194,27 @@ export default function ParentBilling() {
                 label="Current Balance"
                 value={formatMoney(summary.currentBalanceCents)}
                 hint={
-                  summary.dueDate
-                    ? `Due ${formatLongDate(summary.dueDate)}`
-                    : "Nothing outstanding"
+                  summary.processingCents
+                    ? `${formatMoney(summary.processingCents)} is processing`
+                    : summary.dueDate
+                      ? `Due ${formatLongDate(summary.dueDate)}`
+                      : "Nothing outstanding"
                 }
-                footer={<PayButton href={payHref} />}
+                footer={
+                  <PayButton
+                    href={payHref}
+                    online={ledger.payOnline}
+                    canPay={payable.length > 0}
+                    onPay={() => setPaying({})}
+                  />
+                }
               />
 
               <SummaryCard
                 icon={<CalendarIcon />}
                 label="Next Payment Due"
                 value={summary.dueDate ? formatLongDate(summary.dueDate) : "—"}
-                hint={`AutoPay: ${autopayEnrolled ? "Enrolled" : "Not Enrolled"}`}
-              >
-                {autopayEnrolled ? null : (
-                  <Link
-                    href={billingSupportHref}
-                    className="text-[13px] font-semibold text-[#1a6fd6] hover:underline dark:text-sky-400"
-                  >
-                    Enroll in AutoPay
-                  </Link>
-                )}
-              </SummaryCard>
+              />
 
               <SummaryCard
                 icon={<StatementIcon />}
@@ -236,25 +259,44 @@ export default function ParentBilling() {
           />
 
           <div className="space-y-4">
-            <PaymentMethodsCard methods={paymentMethods} manageHref={payHref} />
-            <BillingSettingsCard
-              autopayEnrolled={autopayEnrolled}
-              enrollHref={billingSupportHref}
+            <HowToPayCard
+              payOnline={ledger.payOnline}
+              payByBank={ledger.payByBank}
+              messageHref={billingSupportHref}
             >
               <BillHelpCard href="/parent/contact" />
-            </BillingSettingsCard>
+            </HowToPayCard>
           </div>
         </div>
       </div>
 
       {openStatement?.invoiceId ? (
-        <InvoiceView invoiceId={openStatement.invoiceId} onClose={() => setOpenStatement(null)} />
+        <InvoiceView
+          invoiceId={openStatement.invoiceId}
+          onClose={() => setOpenStatement(null)}
+          onPay={
+            payable.some((row) => row.invoiceId === openStatement.invoiceId)
+              ? () => {
+                  setPaying({ invoiceId: openStatement.invoiceId });
+                  setOpenStatement(null);
+                }
+              : null
+          }
+        />
       ) : openStatement ? (
         <StatementDialog
           row={openStatement}
           roster={children}
           payHref={payHref}
           onClose={() => setOpenStatement(null)}
+        />
+      ) : null}
+      {paying ? (
+        <PayInvoiceDialog
+          statements={payable}
+          initialId={paying.invoiceId}
+          payByBank={ledger.payByBank}
+          onClose={() => setPaying(null)}
         />
       ) : null}
     </ParentLayout>
@@ -321,9 +363,18 @@ function SummaryCard({ icon, label, value, hint, children, footer }) {
   );
 }
 
-function PayButton({ href }) {
+/** Online when the center takes it; otherwise the link that was always here. */
+function PayButton({ href, online = false, canPay = false, onPay }) {
   const className =
-    "block w-full rounded-lg bg-[#0f2d57] px-4 py-2.5 text-center text-sm font-bold text-white shadow-sm transition hover:bg-[#0a2042]";
+    "block w-full rounded-lg bg-[#0f2d57] px-4 py-2.5 text-center text-sm font-bold text-white shadow-sm transition hover:bg-[#0a2042] disabled:cursor-not-allowed disabled:opacity-50";
+
+  if (online) {
+    return (
+      <button type="button" onClick={onPay} disabled={!canPay} className={className}>
+        Make a Payment
+      </button>
+    );
+  }
 
   if (isExternal(href)) {
     return (
@@ -443,11 +494,7 @@ const EMPTY_COPY = {
   },
   payments: {
     title: "No payments in this period",
-    description: "Payments show up here once the center records them.",
-  },
-  scheduled: {
-    title: "No scheduled payments",
-    description: "Enroll in AutoPay and upcoming charges will be listed here.",
+    description: "Payments show up here once they're made online or the center records them.",
   },
 };
 
@@ -559,13 +606,15 @@ function StatusPill({ status }) {
       "bg-[#dff3e5] text-[#1e7a3c] dark:bg-emerald-900/30 dark:text-emerald-300",
     [STATEMENT_STATUS.OPEN]:
       "bg-[#fde2e2] text-[#d42f2f] dark:bg-rose-900/30 dark:text-rose-300",
-    [STATEMENT_STATUS.SCHEDULED]:
+    [STATEMENT_STATUS.FAILED]:
+      "bg-[#fde2e2] text-[#d42f2f] dark:bg-rose-900/30 dark:text-rose-300",
+    [STATEMENT_STATUS.PROCESSING]:
       "bg-[#e3effc] text-[#1a6fd6] dark:bg-sky-900/30 dark:text-sky-300",
   };
   return (
     <span
       className={`inline-flex min-w-[76px] justify-center rounded-md px-3 py-1 text-[13px] font-medium ${
-        tones[status] || tones[STATEMENT_STATUS.SCHEDULED]
+        tones[status] || tones[STATEMENT_STATUS.PROCESSING]
       }`}
     >
       {status}
@@ -661,257 +710,22 @@ function SideCard({ icon, title, action, children }) {
   );
 }
 
-function PaymentMethodsCard({ methods, manageHref }) {
-  const addClass =
-    "inline-flex shrink-0 items-center gap-1 rounded-md border border-[#1a6fd6] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1a6fd6] transition hover:bg-[#eef5fd] dark:border-sky-500 dark:bg-transparent dark:text-sky-300 dark:hover:bg-sky-950/40";
-  const addLabel = (
-    <>
-      <span aria-hidden="true" className="text-sm leading-none">
-        +
-      </span>
-      Add Payment Method
-    </>
-  );
-
+function HowToPayCard({ payOnline, payByBank, messageHref, children }) {
   return (
-    <SideCard
-      icon={<CardIcon small />}
-      title="Payment Methods"
-      action={
-        isExternal(manageHref) ? (
-          <a
-            href={manageHref}
-            target="_blank"
-            rel="noreferrer"
-            className={addClass}
-          >
-            {addLabel}
-          </a>
-        ) : (
-          <Link href={manageHref} className={addClass}>
-            {addLabel}
-          </Link>
-        )
-      }
-    >
-      <ul className="space-y-2">
-        {methods.map((method) => (
-          <li
-            key={method.id}
-            className="flex items-center gap-4 rounded-lg border border-gray-200 px-4 py-3 dark:border-gray-700"
-          >
-            <BrandMark brand={method.brand} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-medium text-gray-900 dark:text-gray-200">
-                {method.label}
-              </span>
-              <span className="block truncate text-xs text-gray-600 dark:text-gray-400">
-                {method.hint}
-              </span>
-            </span>
-            <MethodMenu manageHref={manageHref} label={method.label} />
-          </li>
-        ))}
-      </ul>
-    </SideCard>
-  );
-}
-
-function BrandMark({ brand }) {
-  if (/^visa$/i.test(brand || "")) {
-    return (
-      <span className="w-12 shrink-0 text-center text-[22px] font-black italic leading-none tracking-tight text-[#1a1f71] dark:text-gray-100">
-        VISA
-      </span>
-    );
-  }
-  return (
-    <span className="grid h-8 w-12 shrink-0 place-items-center rounded-md bg-gray-100 text-[10px] font-black uppercase tracking-wide text-[#0f2d57] dark:bg-gray-900 dark:text-gray-200">
-      {brand}
-    </span>
-  );
-}
-
-/** The ⋮ menu on a saved card; managing it happens wherever payments do. */
-function MethodMenu({ manageHref, label }) {
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const close = () => setOpen(false);
-    window.addEventListener("click", close);
-    return () => window.removeEventListener("click", close);
-  }, [open]);
-
-  const itemClass =
-    "block w-full px-3 py-2 text-left text-[13px] font-medium text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-700";
-
-  return (
-    <div className="relative shrink-0">
-      <button
-        type="button"
-        aria-label={`Options for ${label}`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={(event) => {
-          event.stopPropagation();
-          setOpen((value) => !value);
-        }}
-        className="grid h-8 w-6 place-items-center rounded-md text-gray-600 transition hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"
+    <SideCard icon={<CardIcon small />} title="How to Pay">
+      <p className="text-[13px] text-gray-700 dark:text-gray-300">
+        {payOnline
+          ? `Choose Make a Payment to pay online ${payByBank ? "by card or bank account" : "by card"}. You can also pay at the center.`
+          : "Please pay your balance at the center, or message the office with any questions."}
+      </p>
+      <Link
+        href={messageHref}
+        className="mt-2 inline-block text-[13px] font-semibold text-[#1a6fd6] hover:underline dark:text-sky-400"
       >
-        <KebabIcon />
-      </button>
-      {open ? (
-        <div
-          role="menu"
-          className="absolute right-0 top-9 z-20 w-48 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-gray-700 dark:bg-gray-800"
-        >
-          {isExternal(manageHref) ? (
-            <a
-              role="menuitem"
-              href={manageHref}
-              target="_blank"
-              rel="noreferrer"
-              className={itemClass}
-            >
-              Manage payment method
-            </a>
-          ) : (
-            <Link role="menuitem" href={manageHref} className={itemClass}>
-              Manage payment method
-            </Link>
-          )}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-// Paperless and statement email have no billing-preference table yet, so the
-// choice is remembered in this browser only.
-const PREFS_STORAGE_KEY = "ameris.billingPrefs";
-
-function readStoredPrefs() {
-  try {
-    return (
-      JSON.parse(window.localStorage.getItem(PREFS_STORAGE_KEY) || "{}") || {}
-    );
-  } catch {
-    return {};
-  }
-}
-
-function useStoredPreference(name, fallback) {
-  const [value, setValue] = useState(fallback);
-
-  useEffect(() => {
-    const saved = readStoredPrefs()[name];
-    if (typeof saved === "boolean") setValue(saved);
-  }, [name]);
-
-  const update = (next) => {
-    setValue(next);
-    try {
-      window.localStorage.setItem(
-        PREFS_STORAGE_KEY,
-        JSON.stringify({ ...readStoredPrefs(), [name]: next }),
-      );
-    } catch {
-      // Storage can be blocked; the toggle still reflects the choice.
-    }
-  };
-
-  return [value, update];
-}
-
-function BillingSettingsCard({ autopayEnrolled, enrollHref, children }) {
-  const [paperless, setPaperless] = useStoredPreference(
-    "paperlessStatements",
-    BILLING_PREFERENCES.paperlessStatements,
-  );
-  const [emailNotifications, setEmailNotifications] = useStoredPreference(
-    "emailNotifications",
-    BILLING_PREFERENCES.emailNotifications,
-  );
-
-  return (
-    <SideCard icon={<GearIcon />} title="Billing Settings">
-      <div className="divide-y divide-gray-200 dark:divide-gray-700">
-        <div className="flex items-center justify-between gap-3 pb-2.5">
-          <span className="text-[13px] font-medium text-gray-900 dark:text-gray-200">
-            AutoPay
-          </span>
-          <span className="flex items-center gap-2.5">
-            <span
-              className={[
-                "rounded-md px-2 py-1 text-xs",
-                autopayEnrolled
-                  ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
-                  : "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300",
-              ].join(" ")}
-            >
-              {autopayEnrolled ? "Enrolled" : "Not Enrolled"}
-            </span>
-            {autopayEnrolled ? null : (
-              <Link
-                href={enrollHref}
-                className="text-[13px] font-medium text-[#1a6fd6] hover:underline dark:text-sky-400"
-              >
-                Enroll
-              </Link>
-            )}
-          </span>
-        </div>
-
-        <SettingToggle
-          label="Paperless Statements"
-          description="Receive statements electronically"
-          checked={paperless}
-          onChange={setPaperless}
-        />
-        <SettingToggle
-          label="Email Notifications"
-          description="Get notified when a new statement is available"
-          checked={emailNotifications}
-          onChange={setEmailNotifications}
-        />
-      </div>
-
-      {children ? <div className="mt-2">{children}</div> : null}
+        Message the office about billing
+      </Link>
+      {children ? <div className="mt-3">{children}</div> : null}
     </SideCard>
-  );
-}
-
-function SettingToggle({ label, description, checked, onChange }) {
-  return (
-    <div className="flex items-center justify-between gap-3 py-2.5">
-      <span className="min-w-0">
-        <span className="block text-[13px] font-medium text-gray-900 dark:text-gray-200">
-          {label}
-        </span>
-        <span className="block text-[11px] text-gray-600 dark:text-gray-400">
-          {description}
-        </span>
-      </span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        onClick={() => onChange(!checked)}
-        className={[
-          "relative h-6 w-11 shrink-0 rounded-full transition-colors",
-          checked ? "bg-[#1f9a4a]" : "bg-gray-300 dark:bg-gray-600",
-        ].join(" ")}
-      >
-        <span
-          className={[
-            "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all",
-            checked ? "left-[22px]" : "left-0.5",
-          ].join(" ")}
-        />
-      </button>
-    </div>
   );
 }
 
@@ -1037,40 +851,6 @@ function ChevronDownIcon() {
         strokeLinecap="round"
         strokeLinejoin="round"
         d="m5.5 7.75 4.5 4.5 4.5-4.5"
-      />
-    </svg>
-  );
-}
-
-function KebabIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-      className="h-5 w-5"
-    >
-      <circle cx="12" cy="5.5" r="1.75" />
-      <circle cx="12" cy="12" r="1.75" />
-      <circle cx="12" cy="18.5" r="1.75" />
-    </svg>
-  );
-}
-
-function GearIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      className="h-5 w-5"
-    >
-      <circle cx="12" cy="12" r="3" />
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M19.1 14a1.5 1.5 0 0 0 .3 1.65l.05.06a1.8 1.8 0 1 1-2.55 2.55l-.06-.05a1.5 1.5 0 0 0-2.59 1.06V20a1.8 1.8 0 1 1-3.6 0v-.1a1.5 1.5 0 0 0-2.59-1.02l-.06.05a1.8 1.8 0 1 1-2.55-2.55l.05-.06A1.5 1.5 0 0 0 4.4 13.8H4.3a1.8 1.8 0 1 1 0-3.6h.1A1.5 1.5 0 0 0 5.46 7.6l-.05-.06a1.8 1.8 0 1 1 2.55-2.55l.06.05A1.5 1.5 0 0 0 10.6 4.4V4.3a1.8 1.8 0 1 1 3.6 0v.1a1.5 1.5 0 0 0 2.59 1.02l.06-.05a1.8 1.8 0 1 1 2.55 2.55l-.05.06A1.5 1.5 0 0 0 19.6 10.2H20a1.8 1.8 0 1 1 0 3.6h-.1a1.5 1.5 0 0 0-.8.2z"
       />
     </svg>
   );

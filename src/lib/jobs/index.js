@@ -1,6 +1,7 @@
 const { runComplianceAlerts } = require("./compliance-alerts");
 const { runFormRenewalCheck } = require("./form-renewals");
 const { runAutoCheckout } = require("./auto-checkout");
+const { runOnlinePaymentCheck } = require("./online-payments");
 
 const jobState = new Map();
 const runningTimers = [];
@@ -44,6 +45,11 @@ const JOB_DEFINITIONS = [
     name: "auto-checkout",
     intervalMs: Number(process.env.AUTO_CHECKOUT_JOB_INTERVAL_MS || 60 * 1000),
     run: () => runAutoCheckout(),
+  },
+  {
+    name: "online-payments",
+    intervalMs: Number(process.env.ONLINE_PAYMENTS_JOB_INTERVAL_MS || 15 * 60 * 1000),
+    run: () => runOnlinePaymentCheck(),
   },
 ];
 

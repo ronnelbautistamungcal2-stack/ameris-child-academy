@@ -150,12 +150,12 @@ test.describe("Parent Workflows", () => {
     await page.goto("/parent/billing");
     await waitForLoadingDone(page);
 
-    // Make a Payment follows whatever hosted route the center configured, so the
-    // autopay link is the control that always routes back into the compose flow.
+    // Make a Payment opens online payment when the center takes it, so the
+    // message link is the control that always routes into the compose flow.
     // A click that lands before the dev build finishes hydrating is swallowed and
     // the route never changes, so retry until the navigation actually happens.
     const requestLink = page
-      .getByRole("link", { name: "Enroll in AutoPay", exact: true })
+      .getByRole("link", { name: "Message the office about billing", exact: true })
       .first();
     await expect(async () => {
       await requestLink.click();

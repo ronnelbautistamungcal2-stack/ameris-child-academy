@@ -46,20 +46,23 @@ export async function invoiceFor(tx, { parentId, centerId, period }) {
 }
 
 /**
- * Totals and status: PAID once payments cover the charges, OVERDUE after
- * the due date, DUE_SOON within 7 days of it, otherwise OPEN.
+ * Totals and status: PAID once payments cover the charges, PROCESSING while a
+ * bank payment for all of the rest clears, OVERDUE after the due date, DUE_SOON
+ * within 7 days of it, otherwise OPEN. Refunded or returned money isn't paid.
  */
 export function invoiceSummary(invoice, today = new Date()) {
   const totalCents = (invoice.charges || []).reduce((s, c) => s + c.amountCents, 0);
-  const paidCents = (invoice.payments || []).reduce((s, p) => s + p.amountCents, 0);
+  const paidCents = (invoice.payments || []).reduce((s, p) => s + p.amountCents - (p.returnedCents || 0), 0);
   const balanceCents = Math.max(0, totalCents - paidCents);
+  const processingCents = (invoice.onlinePayments || []).filter((p) => p.status === "PROCESSING").reduce((s, p) => s + p.amountCents, 0);
   const startOfToday = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
   const due = new Date(invoice.dueDate);
   let status = "OPEN";
   if (totalCents > 0 && balanceCents === 0) status = "PAID";
+  else if (balanceCents > 0 && processingCents >= balanceCents) status = "PROCESSING";
   else if (balanceCents > 0 && due < startOfToday) status = "OVERDUE";
   else if (balanceCents > 0 && due.getTime() - startOfToday.getTime() <= 7 * DAY) status = "DUE_SOON";
-  return { totalCents, paidCents, balanceCents, status };
+  return { totalCents, paidCents, balanceCents, processingCents, payableCents: Math.max(0, balanceCents - processingCents), status };
 }
 
 export const INVOICE_INCLUDE = {
@@ -67,6 +70,8 @@ export const INVOICE_INCLUDE = {
   parent: { select: { id: true, name: true, email: true } },
   charges: { include: { child: { select: { id: true, firstName: true, lastName: true } } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }] },
   payments: { orderBy: { paidAt: "asc" } },
+  // Online payments that aren't money yet; paid ones are in payments.
+  onlinePayments: { where: { status: { in: ["PROCESSING", "FAILED"] } }, orderBy: { createdAt: "asc" } },
 };
 
 const childName = (c) => (c ? [c.firstName, c.lastName].filter(Boolean).join(" ") : "");
@@ -91,7 +96,8 @@ export function serializeInvoice(invoice) {
       amountCents: c.amountCents,
       chargeType: c.chargeType || "OTHER",
     })),
-    payments: invoice.payments.map((p) => ({ id: p.id, amountCents: p.amountCents, paidAt: p.paidAt, method: p.method || "", note: p.note || "" })),
+    payments: invoice.payments.map((p) => ({ id: p.id, amountCents: p.amountCents, paidAt: p.paidAt, method: p.method || "", note: p.note || "", online: Boolean(p.onlinePaymentId), returnedCents: p.returnedCents || 0 })),
+    pendingPayments: (invoice.onlinePayments || []).map((p) => ({ id: p.id, amountCents: p.amountCents, createdAt: p.createdAt, method: p.methodLabel || "Online", status: p.status })),
     ...invoiceSummary(invoice),
   };
 }

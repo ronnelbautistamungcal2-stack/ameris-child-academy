@@ -40,7 +40,7 @@ export default async function handler(req, res) {
     inv.charges.forEach((c) => c.childId && entry.childIds.add(c.childId));
     parents.set(inv.parent.id, entry);
   }
-  const rank = { OVERDUE: 3, DUE_SOON: 2, OPEN: 1, PAID: 0 };
+  const rank = { OVERDUE: 4, DUE_SOON: 3, OPEN: 2, PROCESSING: 1, PAID: 0 };
   let list = [...parents.values()].filter((p) => !month || p.invoices.some((i) => i.period === month)).map((p) => {
     const monthInvoices = month ? p.invoices.filter((i) => i.period === month) : p.invoices;
     const owing = p.invoices.filter((i) => i.balanceCents > 0);

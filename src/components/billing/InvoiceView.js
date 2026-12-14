@@ -11,8 +11,11 @@ const shortDate = (key) => (key ? new Date(`${String(key).slice(0, 10)}T00:00:00
 const cell = "border border-[#9cb8dc] px-4 py-2";
 const head = "border border-[#9cb8dc] bg-[#dbe8f7] px-4 py-2 font-bold text-[#0b2a5b]";
 
-/** canEdit (admin Billing): edit or delete each charge (client request 2026-10-29). */
-export default function InvoiceView({ invoiceId, onClose, canEdit = false, onChanged }) {
+/**
+ * canEdit (admin Billing): edit or delete each charge (client request 2026-10-29).
+ * onPay (parent Billing): shows Pay Now.
+ */
+export default function InvoiceView({ invoiceId, onClose, canEdit = false, onChanged, onPay = null }) {
   const [invoice, setInvoice] = useState(null);
   const [error, setError] = useState("");
   const [editingId, setEditingId] = useState("");
@@ -59,6 +62,7 @@ export default function InvoiceView({ invoiceId, onClose, canEdit = false, onCha
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/50 px-3 py-6" role="dialog" aria-modal="true" aria-label="Invoice">
       <div className="w-full max-w-4xl rounded-2xl bg-white shadow-2xl">
         <div className="no-print flex items-center justify-end gap-2 border-b border-gray-200 px-5 py-3">
+          {onPay ? <button type="button" onClick={onPay} className="rounded-lg bg-[#0f2d57] px-4 py-2 text-sm font-bold text-white hover:bg-[#0a2042]">Pay Now</button> : null}
           <button type="button" onClick={() => window.print()} disabled={!invoice} className="rounded-lg border border-blue-300 px-4 py-2 text-sm font-bold text-blue-700 hover:bg-blue-50 disabled:opacity-50">🖨 Print</button>
           <button type="button" onClick={onClose} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-bold text-gray-700">Close</button>
         </div>
@@ -150,6 +154,7 @@ export default function InvoiceView({ invoiceId, onClose, canEdit = false, onCha
                     ["Sales Tax", 0],
                     ["Total Invoice Amount", invoice.totalCents],
                     ["Payment/Credit Applied", invoice.paidCents],
+                    ...(invoice.processingCents ? [["Payment Processing (not cleared yet)", invoice.processingCents]] : []),
                   ].map(([label, value]) => (
                     <tr key={label}>
                       <td className={`${cell} bg-[#eef4fb] font-bold`}>{label}</td>

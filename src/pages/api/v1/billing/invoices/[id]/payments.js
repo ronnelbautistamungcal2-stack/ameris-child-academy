@@ -5,7 +5,8 @@ import prisma from "@/lib/prisma";
 /**
  * POST   /api/v1/billing/invoices/:id/payments { amount, paidAt?, method?, note? }
  * DELETE /api/v1/billing/invoices/:id/payments?paymentId=
- * Admins record (or remove) a payment received for the invoice.
+ * Admins record (or remove) a payment received for the invoice. Payments made
+ * online come from Stripe and can't be removed here.
  */
 export default async function handler(req, res) {
   const session = await getSession(req, res);
@@ -30,7 +31,9 @@ export default async function handler(req, res) {
       },
     });
   } else if (req.method === "DELETE") {
-    await prisma.billingPayment.deleteMany({ where: { id: String(req.query.paymentId || ""), invoiceId: invoice.id } });
+    const payment = await prisma.billingPayment.findFirst({ where: { id: String(req.query.paymentId || ""), invoiceId: invoice.id } });
+    if (payment?.onlinePaymentId) return res.status(409).json({ error: "This was paid online. Refund it in your Stripe account and it updates here." });
+    if (payment) await prisma.billingPayment.delete({ where: { id: payment.id } });
   } else {
     res.setHeader("Allow", ["POST", "DELETE"]);
     return res.status(405).end();

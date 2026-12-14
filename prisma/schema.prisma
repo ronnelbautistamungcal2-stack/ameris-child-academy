@@ -231,7 +231,7 @@ model User {
   timeSheetSignatures                TimeSheetSignature[]
   kioskCredential                    KioskCredential?
   pickupPersonLinks                  PickupPerson[]                      @relation("PickupPersonUser")
-  directedCenters                   Center[]                            @relation("CenterDirector")
+  directedCenters                    Center[]                            @relation("CenterDirector")
   pictureUrl                         String?
   role                               Role                                @default(PARENT)
   roles                              Role[]                              @default([])
@@ -430,6 +430,7 @@ model Center {
   menuItems                   MenuItem[]
   infantPortions              InfantPortion[]
   billingInvoices             BillingInvoice[]
+  stripeAccount               CenterStripeAccount?
   billingCharges              BillingCharge[]
   complianceRequirements      ComplianceRequirement[]
   mealProductionCounts        MealProductionCount[]
@@ -1449,22 +1450,23 @@ model MealProductionCount {
 // and month; charges (tuition, parent fees) are its lines and payments settle
 // it. Amounts are in cents.
 model BillingInvoice {
-  id           String           @id @default(uuid())
-  number       Int              @unique @default(autoincrement())
-  center       Center           @relation(fields: [centerId], references: [id], onDelete: Cascade)
-  centerId     String
-  parent       User             @relation("BillingInvoices", fields: [parentId], references: [id], onDelete: Cascade)
-  parentId     String
-  period       String
-  invoiceDate  DateTime         @db.Date
-  dueDate      DateTime         @db.Date
-  verified     Boolean          @default(false)
-  verifiedById String?
-  notes        String?
-  charges      BillingCharge[]
-  payments     BillingPayment[]
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
+  id             String           @id @default(uuid())
+  number         Int              @unique @default(autoincrement())
+  center         Center           @relation(fields: [centerId], references: [id], onDelete: Cascade)
+  centerId       String
+  parent         User             @relation("BillingInvoices", fields: [parentId], references: [id], onDelete: Cascade)
+  parentId       String
+  period         String
+  invoiceDate    DateTime         @db.Date
+  dueDate        DateTime         @db.Date
+  verified       Boolean          @default(false)
+  verifiedById   String?
+  notes          String?
+  charges        BillingCharge[]
+  payments       BillingPayment[]
+  onlinePayments OnlinePayment[]
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 
   @@unique([parentId, centerId, period])
   @@index([centerId, period])
@@ -1492,17 +1494,66 @@ model BillingCharge {
 }
 
 model BillingPayment {
-  id           String         @id @default(uuid())
-  invoice      BillingInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  invoiceId    String
-  amountCents  Int
-  paidAt       DateTime
-  method       String?
-  note         String?
-  recordedById String?
-  createdAt    DateTime       @default(now())
+  id              String         @id @default(uuid())
+  invoice         BillingInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoiceId       String
+  amountCents     Int
+  paidAt          DateTime
+  method          String?
+  note            String?
+  recordedById    String?
+  // Set when a parent paid online; admins can't delete those.
+  onlinePayment   OnlinePayment? @relation(fields: [onlinePaymentId], references: [id], onDelete: SetNull)
+  onlinePaymentId String?        @unique
+  // Refunded, or taken back by the parent's bank. Not counted as paid.
+  returnedCents   Int            @default(0)
+  createdAt       DateTime       @default(now())
 
   @@index([invoiceId])
+}
+
+// The center's own Stripe account (Stripe Connect): parents' payments go
+// straight to it. livemode tells test accounts from real ones.
+model CenterStripeAccount {
+  id               String    @id @default(uuid())
+  center           Center    @relation(fields: [centerId], references: [id], onDelete: Cascade)
+  centerId         String    @unique
+  accountId        String    @unique // acct_...
+  livemode         Boolean
+  detailsSubmitted Boolean   @default(false)
+  chargesEnabled   Boolean   @default(false)
+  bankEnabled      Boolean   @default(false)
+  connectedById    String?
+  checkedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
+
+// One try at paying an invoice online (a Stripe Checkout page). It becomes a
+// BillingPayment only once Stripe says the money is paid.
+model OnlinePayment {
+  id                String          @id @default(uuid())
+  invoice           BillingInvoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoiceId         String
+  payerId           String?
+  accountId         String
+  livemode          Boolean
+  checkoutSessionId String?         @unique
+  paymentIntentId   String?
+  amountCents       Int
+  status            String          @default("STARTED") // STARTED | PROCESSING | PAID | FAILED | EXPIRED
+  methodLabel       String?
+  failureMessage    String?
+  refundedCents     Int             @default(0)
+  disputedCents     Int             @default(0)
+  checkedAt         DateTime?
+  billingPayment    BillingPayment?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([invoiceId])
+  @@index([paymentIntentId])
+  @@index([status])
 }
 
 // Compliance Alerts (client mockups 37-01/02): a center requirement that

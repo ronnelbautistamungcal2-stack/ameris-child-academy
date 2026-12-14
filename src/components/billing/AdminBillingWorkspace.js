@@ -1,5 +1,6 @@
 import AddChargeDialog from "@/components/billing/AddChargeDialog";
 import InvoiceView from "@/components/billing/InvoiceView";
+import OnlinePaymentsCard from "@/components/billing/OnlinePaymentsCard";
 import { Modal } from "@/components/training/trainingUi";
 import Skeleton from "@/components/ui/Skeleton";
 import useSyncedCenterId from "@/hooks/useSyncedCenterId";
@@ -19,6 +20,7 @@ const STATUS = {
   OPEN: ["Open", "bg-sky-100 text-sky-800"],
   DUE_SOON: ["Due Soon", "bg-amber-100 text-amber-800"],
   OVERDUE: ["Overdue", "bg-red-100 text-red-700"],
+  PROCESSING: ["Processing", "bg-indigo-100 text-indigo-800"],
 };
 const initials = (name) => String(name || "?").split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
 
@@ -113,6 +115,8 @@ export default function AdminBillingWorkspace() {
       </div>
       {error ? <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div> : null}
 
+      {centerId ? <OnlinePaymentsCard key={centerId} centerId={centerId} /> : null}
+
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
           ["📄", tiles.totalClients ?? "—", "Total Clients", "bg-blue-50"],
@@ -201,11 +205,12 @@ export default function AdminBillingWorkspace() {
                                     <td className="px-2 py-1.5">{money(inv.totalCents)}</td>
                                     <td className="px-2 py-1.5">
                                       {/* Recorded payments (client request 2026-10-29). */}
-                                      {inv.payments?.length ? (
+                                      {inv.payments?.length || inv.pendingPayments?.length ? (
                                         <button type="button" onClick={() => setViewingPayments(inv)} className="font-semibold text-blue-700 underline">{money(inv.paidCents)}</button>
                                       ) : (
                                         money(inv.paidCents)
                                       )}
+                                      {inv.processingCents ? <div className="text-indigo-700 dark:text-indigo-300">{money(inv.processingCents)} processing</div> : null}
                                     </td>
                                     <td className="px-2 py-1.5">{money(inv.balanceCents)}</td>
                                     <td className="px-2 py-1.5"><Pill status={inv.status} /></td>
@@ -260,7 +265,18 @@ export default function AdminBillingWorkspace() {
                   <td className="px-3 py-2">{new Date(pay.paidAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>
                   <td className="px-3 py-2 font-semibold">{money(pay.amountCents)}</td>
                   <td className="px-3 py-2">{pay.method || "—"}</td>
-                  <td className="px-3 py-2">{pay.note || "—"}</td>
+                  <td className="px-3 py-2">
+                    {pay.note || "—"}
+                    {pay.returnedCents ? <div className="font-semibold text-red-700 dark:text-red-300">{money(pay.returnedCents)} refunded or returned</div> : null}
+                  </td>
+                </tr>
+              ))}
+              {(viewingPayments.pendingPayments || []).map((pay) => (
+                <tr key={pay.id} className="text-gray-600 dark:text-gray-300">
+                  <td className="px-3 py-2">{new Date(pay.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>
+                  <td className="px-3 py-2">{money(pay.amountCents)}</td>
+                  <td className="px-3 py-2">{pay.method}</td>
+                  <td className="px-3 py-2">{pay.status === "FAILED" ? "Didn't go through" : "Processing, not cleared yet"}</td>
                 </tr>
               ))}
             </tbody>
@@ -314,6 +330,7 @@ function PaymentDialog({ invoice, onClose, onSaved }) {
       <div className="space-y-3">
         {error ? <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div> : null}
         <p className="text-sm text-gray-600">{invoice.number} · balance {money(invoice.balanceCents)}</p>
+        {invoice.processingCents ? <p className="rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-900">The parent already paid {money(invoice.processingCents)} online and it&apos;s still clearing.</p> : null}
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block text-sm font-bold">Amount ($)<input type="number" min="0" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className={`${control} mt-1`} /></label>
           <label className="block text-sm font-bold">Date<input type="date" value={form.paidAt} onChange={(e) => setForm({ ...form, paidAt: e.target.value })} className={`${control} mt-1`} /></label>

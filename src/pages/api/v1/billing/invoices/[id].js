@@ -1,4 +1,5 @@
 import { getSession } from "@/lib/auth";
+import { curriculumSourceCenter } from "@/lib/curriculumSource";
 import { INVOICE_INCLUDE, billToAddress, canViewInvoice, serializeInvoice } from "@/lib/familyBilling";
 import prisma from "@/lib/prisma";
 
@@ -15,7 +16,11 @@ export default async function handler(req, res) {
   if (!(await canViewInvoice(session.user, invoice))) return res.status(403).json({ error: "Forbidden" });
 
   if (req.method === "GET") {
-    return res.status(200).json({ ...serializeInvoice(invoice), billTo: { name: invoice.parent.name || "", email: invoice.parent.email, ...(await billToAddress(invoice.parentId, invoice.centerId)) } });
+    // Ameris's own centers print the Ameris Academy heading; a subscriber's
+    // centers print their own name (they were all printing "Ameris Academy").
+    const source = await curriculumSourceCenter();
+    const amerisBranded = Boolean(source) && (invoice.centerId === source.id || (Boolean(source.subscriberAccountId) && invoice.center.subscriberAccountId === source.subscriberAccountId));
+    return res.status(200).json({ ...serializeInvoice(invoice), amerisBranded, billTo: { name: invoice.parent.name || "", email: invoice.parent.email, ...(await billToAddress(invoice.parentId, invoice.centerId)) } });
   }
 
   if (req.method === "PUT") {

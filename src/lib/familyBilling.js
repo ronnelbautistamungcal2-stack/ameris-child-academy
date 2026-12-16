@@ -66,7 +66,7 @@ export function invoiceSummary(invoice, today = new Date()) {
 }
 
 export const INVOICE_INCLUDE = {
-  center: { select: { id: true, name: true, address: true, city: true, state: true, zip: true, phone: true, contactEmail: true } },
+  center: { select: { id: true, name: true, address: true, city: true, state: true, zip: true, phone: true, contactEmail: true, subscriberAccountId: true } },
   parent: { select: { id: true, name: true, email: true } },
   charges: { include: { child: { select: { id: true, firstName: true, lastName: true } } }, orderBy: [{ date: "asc" }, { createdAt: "asc" }] },
   payments: { orderBy: { paidAt: "asc" } },

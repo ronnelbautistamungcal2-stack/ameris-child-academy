@@ -70,9 +70,15 @@ export default function InvoiceView({ invoiceId, onClose, canEdit = false, onCha
           <div id="invoice-print-sheet" className="space-y-6 p-8 text-gray-900">
             <div className="flex flex-wrap items-start justify-between gap-6">
               <div>
-                <div className="text-3xl font-black text-[#0b2a5b]" style={{ fontFamily: "Georgia, serif" }}>Ameris Academy</div>
-                <div className="text-[10px] tracking-[0.3em] text-[#0b2a5b]">FROM BLESSINGS TO PILLARS</div>
-                <div className="mt-3 text-lg font-bold">{center.name}</div>
+                {invoice.amerisBranded ? (
+                  <>
+                    <div className="text-3xl font-black text-[#0b2a5b]" style={{ fontFamily: "Georgia, serif" }}>Ameris Academy</div>
+                    <div className="text-[10px] tracking-[0.3em] text-[#0b2a5b]">FROM BLESSINGS TO PILLARS</div>
+                    <div className="mt-3 text-lg font-bold">{center.name}</div>
+                  </>
+                ) : (
+                  <div className="mb-2 text-3xl font-black text-[#0b2a5b]" style={{ fontFamily: "Georgia, serif" }}>{center.name}</div>
+                )}
                 {center.address ? <div>{center.address}</div> : null}
                 {cityLine ? <div>{cityLine}</div> : null}
                 {center.phone ? <div>Phone: {center.phone}</div> : null}
@@ -144,7 +150,7 @@ export default function InvoiceView({ invoiceId, onClose, canEdit = false, onCha
               <div className="rounded-md border border-[#9cb8dc]">
                 <div className="bg-[#dbe8f7] px-4 py-2 font-bold text-[#0b2a5b]">Notes</div>
                 <div className="whitespace-pre-line px-4 py-3 text-sm">
-                  {invoice.notes || `Thank you for being a part of Ameris Academy!\nIf you have any questions about this invoice, please contact our office.`}
+                  {invoice.notes || `Thank you for being a part of ${invoice.amerisBranded ? "Ameris Academy" : center.name || "our center"}!\nIf you have any questions about this invoice, please contact our office.`}
                 </div>
               </div>
               <table className="w-full border-collapse text-sm">

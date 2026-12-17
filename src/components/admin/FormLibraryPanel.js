@@ -6,6 +6,7 @@ import {
   normalizeAssignmentType,
   normalizeStaffRoles,
 } from "@/lib/formAssignments";
+import SignLayoutEditor from "@/components/admin/SignLayoutEditor";
 import { apiJson } from "@/lib/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -112,6 +113,8 @@ const EMPTY_DRAFT = {
   attachmentUrl: "",
   attachmentName: "",
   attachmentSize: null,
+  signLayout: null,
+  signersRequired: 1,
 };
 
 /** <input type="date"> wants YYYY-MM-DD, the API hands back an ISO timestamp. */
@@ -158,6 +161,8 @@ function draftFromTemplate(template) {
     attachmentUrl: template.attachmentUrl || "",
     attachmentName: template.attachmentName || "",
     attachmentSize: template.attachmentSize ?? null,
+    signLayout: template.signLayout || null,
+    signersRequired: template.signersRequired === 2 ? 2 : 1,
   };
 }
 
@@ -168,6 +173,7 @@ export default function FormLibraryPanel({ onError, onSuccess }) {
   const [editorOpen, setEditorOpen] = useState(false);
   const [draft, setDraft] = useState(EMPTY_DRAFT);
   const [saving, setSaving] = useState(false);
+  const [signEditorOpen, setSignEditorOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState("");
   const [assignmentFilter, setAssignmentFilter] = useState("all");
@@ -301,6 +307,8 @@ export default function FormLibraryPanel({ onError, onSuccess }) {
         attachmentUrl: draft.attachmentUrl || null,
         attachmentName: draft.attachmentName || null,
         attachmentSize: draft.attachmentSize ?? null,
+        signLayout: draft.signLayout,
+        signersRequired: draft.signersRequired,
       };
 
       if (draft.id) {
@@ -474,7 +482,7 @@ export default function FormLibraryPanel({ onError, onSuccess }) {
                 <button
                   type="button"
                   onClick={() =>
-                    patchDraft({ attachmentUrl: "", attachmentName: "", attachmentSize: null })
+                    patchDraft({ attachmentUrl: "", attachmentName: "", attachmentSize: null, signLayout: null })
                   }
                   style={iconButton}
                   title="Remove attachment"
@@ -496,6 +504,30 @@ export default function FormLibraryPanel({ onError, onSuccess }) {
                 </span>
               </div>
             )}
+            {/\.pdf$/i.test(draft.attachmentUrl || "") ? (
+              <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                <button type="button" onClick={() => setSignEditorOpen(true)} style={{ border: "1px solid #1d4ed8", color: "#1d4ed8", background: "#fff", borderRadius: 8, padding: "6px 12px", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>
+                  {draft.signLayout?.fields?.length ? "Edit e-signature boxes" : "Set up e-signature"}
+                </button>
+                <span style={{ fontSize: 12, color: "var(--admin-text-muted)" }}>
+                  {draft.signLayout?.fields?.length
+                    ? `Parents sign in the app: ${draft.signLayout.fields.length} box${draft.signLayout.fields.length === 1 ? "" : "es"}, ${draft.signersRequired === 2 ? "both parents sign" : "one parent signs"}.`
+                    : "Optional: mark where parents sign, so they sign this PDF in the app instead of printing it."}
+                </span>
+              </div>
+            ) : null}
+            {signEditorOpen ? (
+              <SignLayoutEditor
+                pdfUrl={draft.attachmentUrl}
+                layout={draft.signLayout}
+                signersRequired={draft.signersRequired}
+                onClose={() => setSignEditorOpen(false)}
+                onSave={({ layout, signersRequired }) => {
+                  patchDraft({ signLayout: layout, signersRequired });
+                  setSignEditorOpen(false);
+                }}
+              />
+            ) : null}
           </div>
 
           {/* Assignment */}

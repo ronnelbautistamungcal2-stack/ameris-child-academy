@@ -1,5 +1,6 @@
 import ParentLayout from "@/components/parent/ParentLayout";
 import Skeleton from "@/components/ui/Skeleton";
+import SignPdfForm, { localDateKey, signingProblem } from "@/components/forms/SignPdfForm";
 import { apiJson } from "@/lib/api";
 import { CERTIFICATION_STATEMENT, prefillFromProfile } from "@/lib/formCertification";
 import {
@@ -17,7 +18,7 @@ const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
 /* ─────────────────────────── status model ─────────────────────────── */
 
-const STATUS_ORDER = ["ACTION_REQUIRED", "NOT_STARTED", "SUBMITTED", "COMPLETED"];
+const STATUS_ORDER = ["ACTION_REQUIRED", "NOT_STARTED", "WAITING_OTHER", "SUBMITTED", "COMPLETED"];
 
 const STATUS_META = {
   COMPLETED: {
@@ -34,6 +35,11 @@ const STATUS_META = {
     label: "Action Required",
     pill: "border-red-200 bg-red-50 text-red-600 dark:border-rose-800 dark:bg-rose-900/25 dark:text-rose-300",
     icon: "alert",
+  },
+  WAITING_OTHER: {
+    label: "Waiting for Other Parent",
+    pill: "border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-900/25 dark:text-sky-300",
+    icon: "clock",
   },
   NOT_STARTED: {
     label: "Not Started",
@@ -310,6 +316,7 @@ function Banner({ tone, children }) {
     rose: "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-900/20 dark:text-rose-300",
     emerald:
       "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-300",
+    sky: "border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-900/20 dark:text-sky-300",
   };
   return (
     <div className={`rounded-2xl border px-4 py-3 text-sm font-semibold ${tones[tone] || tones.rose}`}>
@@ -489,7 +496,7 @@ function RowAction({ row, onOpen }) {
 
   return (
     <button type="button" className={navy} onClick={() => onOpen(row, "fill")}>
-      {row.action === "UPLOAD" ? "Upload" : row.action === "RENEW" ? "Renew" : "Start"}
+      {row.action === "UPLOAD" ? "Upload" : row.action === "RENEW" ? "Renew" : row.action === "SIGN" || row.action === "COSIGN" ? "Sign" : "Start"}
     </button>
   );
 }
@@ -696,6 +703,10 @@ function FormModal({ row, scope, mode, onClose, onSubmitted }) {
   const [agreed, setAgreed] = useState(false);
   const [signedName, setSignedName] = useState("");
   const childId = scope?.child?.id || null;
+  // Signing in the app (plan 2026-12-02): the second parent signs the same record.
+  const signable = isSignableTemplate(template);
+  const signerOrder = row.action === "COSIGN" ? 2 : 1;
+  const [signing, setSigning] = useState({ values: {}, signature: null });
 
   useEffect(() => {
     if (!childId) return;
@@ -747,6 +758,13 @@ function FormModal({ row, scope, mode, onClose, onSubmitted }) {
       setFormError(draft.errors[0]);
       return;
     }
+    if (signable) {
+      const problem = signingProblem(template.signLayout, signerOrder, signing);
+      if (problem) {
+        setFormError(problem);
+        return;
+      }
+    }
     if (row.action === "UPLOAD" && !attachment) {
       setFormError("Attach the completed document before you send it.");
       return;
@@ -762,17 +780,31 @@ function FormModal({ row, scope, mode, onClose, onSubmitted }) {
 
     setSaving(true);
     setFormError("");
+    const signingBody = signable ? { values: signing.values, signature: signing.signature, localDate: localDateKey() } : undefined;
     try {
-      await apiJson("/api/v1/forms/submissions", {
+      if (row.action === "COSIGN") {
+        await apiJson(`/api/v1/forms/submissions/${row.submission.id}/sign`, {
+          method: "POST",
+          body: JSON.stringify({ signing: signingBody, certification: { agreed, signedName: signedName.trim() } }),
+        });
+        await onSubmitted(`${template.title} signed and sent to the center.`);
+        return;
+      }
+      const created = await apiJson("/api/v1/forms/submissions", {
         method: "POST",
         body: JSON.stringify({
           templateId: template.id,
           childId: scope?.child?.id || null,
           data: Object.keys(data).length ? data : null,
           certification: { agreed, signedName: signedName.trim() },
+          signing: signingBody,
         }),
       });
-      await onSubmitted(`${template.title} sent to the center.`);
+      await onSubmitted(
+        created?.status === "AWAITING_SIGNATURE"
+          ? `${template.title} signed. The other parent signs it next from their own login.`
+          : `${template.title} ${signable ? "signed and " : ""}sent to the center.`,
+      );
     } catch (e) {
       setFormError(e.message || "Failed to submit this form");
     } finally {
@@ -789,7 +821,7 @@ function FormModal({ row, scope, mode, onClose, onSubmitted }) {
       aria-modal="true"
       aria-label={template.title}
     >
-      <div className="w-full max-w-2xl rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-gray-800">
+      <div className={`w-full ${signable && editing ? "max-w-3xl" : "max-w-2xl"} rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-700 dark:bg-gray-800`}>
         <div className="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 dark:border-gray-700">
           <div>
             <h2 className="text-lg font-black tracking-tight text-[#12386a] dark:text-gray-100">
@@ -873,6 +905,19 @@ function FormModal({ row, scope, mode, onClose, onSubmitted }) {
                   No extra answers were included with this submission.
                 </div>
               )}
+              {row.submission?.status === "AWAITING_SIGNATURE" ? (
+                <Banner tone="sky">Signed by {(row.submission.signatures || []).map((x) => x.signedName).join(", ") || "one parent"}. Waiting for the other parent to sign from their own login.</Banner>
+              ) : null}
+              {row.submission?.signedPdfFile ? (
+                <a
+                  href={`/api/v1/forms/submissions/${row.submission.id}/signed-pdf`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-block text-sm font-extrabold text-[#1c5fa8] hover:underline dark:text-sky-400"
+                >
+                  Open the signed PDF
+                </a>
+              ) : null}
               {row.submission?.data?.document?.url ? (
                 <a
                   href={row.submission.data.document.url}
@@ -908,6 +953,17 @@ function FormModal({ row, scope, mode, onClose, onSubmitted }) {
                 />
               </label>
 
+              {signable ? (
+                <SignPdfForm
+                  pdfUrl={template.attachmentUrl}
+                  layout={row.action === "COSIGN" ? row.submission?.data?.signLayout || template.signLayout : template.signLayout}
+                  signerOrder={signerOrder}
+                  signersRequired={template.signersRequired}
+                  defaultName={signedName}
+                  value={signing}
+                  onChange={setSigning}
+                />
+              ) : (
               <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-600 dark:bg-gray-900/50">
                 <div className="text-xs font-extrabold uppercase tracking-[0.16em] text-gray-500">
                   {row.action === "UPLOAD" ? "Completed document" : "Attach a document (optional)"}
@@ -941,6 +997,7 @@ function FormModal({ row, scope, mode, onClose, onSubmitted }) {
                 />
                 {uploading ? <p className="mt-2 text-xs font-bold text-gray-500">Uploading…</p> : null}
               </div>
+              )}
 
               <div className="space-y-3 rounded-xl border border-sky-200 bg-sky-50 p-4 dark:border-sky-800 dark:bg-sky-900/20">
                 <label className="flex items-start gap-2 text-sm text-gray-800 dark:text-gray-200">
@@ -983,9 +1040,9 @@ function FormModal({ row, scope, mode, onClose, onSubmitted }) {
               disabled={saving || uploading}
               className="inline-flex items-center justify-center rounded-lg bg-[#12386a] px-5 py-2 text-sm font-extrabold text-white transition hover:bg-[#0b2545] disabled:opacity-60"
             >
-              {saving ? "Sending…" : "Submit form"}
+              {saving ? "Sending…" : signable ? "Sign and submit" : "Submit form"}
             </button>
-          ) : (
+          ) : row.submission?.status === "AWAITING_SIGNATURE" ? null : (
             <button
               type="button"
               onClick={() => setEditing(true)}
@@ -1079,6 +1136,11 @@ function templatesForScope(templates, scope) {
     .sort((a, b) => (a.title || "").localeCompare(b.title || ""));
 }
 
+/** The center marked where parents sign on its PDF, so it's signed in the app. */
+function isSignableTemplate(template) {
+  return Boolean(template?.signLayout?.fields?.length && /\.pdf$/i.test(template.attachmentUrl || ""));
+}
+
 function latestSubmission(submissions, templateId, childId) {
   return (
     submissions
@@ -1093,6 +1155,13 @@ function buildRow(template, submission, now) {
   const dueDate = submission?.expiresAt || template.dueDate || null;
   const dueTime = dueDate ? new Date(dueDate).getTime() : null;
   const hasFields = normalizeTemplateFields(template.schema).length > 0;
+
+  // A form both parents sign: the first signature is in, the other parent's is next.
+  if (submission?.status === "AWAITING_SIGNATURE") {
+    return submission.signedByMe
+      ? { template, submission, status: "WAITING_OTHER", action: "VIEW", dueDate }
+      : { template, submission, status: "ACTION_REQUIRED", action: "COSIGN", dueDate };
+  }
 
   let status;
   if (!submission) {
@@ -1116,6 +1185,7 @@ function buildRow(template, submission, now) {
   let action;
   if (status === "COMPLETED" || status === "SUBMITTED") action = "VIEW";
   else if (submission) action = "RENEW";
+  else if (isSignableTemplate(template)) action = "SIGN";
   else if (!hasFields && template.attachmentUrl) action = "UPLOAD";
   else action = "START";
 

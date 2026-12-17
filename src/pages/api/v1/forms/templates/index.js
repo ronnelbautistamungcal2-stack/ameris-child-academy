@@ -1,4 +1,5 @@
 import { getSession, hasAccessToCenter } from "@/lib/auth";
+import { normalizeSignLayout, normalizeSignersRequired } from "@/lib/formSigning";
 import {
   normalizeAssignmentType,
   normalizeRecipients,
@@ -129,6 +130,8 @@ export default async function handler(req, res) {
       attachmentSize,
       dueDate,
       recipients,
+      signLayout,
+      signersRequired,
     } = req.body || {};
     if (!title) {
       return res.status(400).json({ error: "title is required" });
@@ -205,6 +208,9 @@ export default async function handler(req, res) {
         attachmentName: attachmentName || null,
         attachmentSize: Number.isFinite(Number(attachmentSize)) ? Number(attachmentSize) : null,
         dueDate: parseDueDate(dueDate),
+        // Where parents sign on the attached PDF (only a PDF can be signed).
+        signersRequired: normalizeSignersRequired(signersRequired),
+        signLayout: attachmentUrl && /\.pdf$/i.test(attachmentUrl) ? normalizeSignLayout(signLayout, normalizeSignersRequired(signersRequired)) ?? undefined : undefined,
       },
     });
     return res.status(201).json(created);

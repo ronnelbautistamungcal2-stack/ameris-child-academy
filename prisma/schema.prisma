@@ -328,6 +328,7 @@ model User {
   supportAccessRequested             SupportAccessGrant[]                @relation("SupportAccessRequested")
   supportAccessAnswered              SupportAccessGrant[]                @relation("SupportAccessAnswered")
   supportAccessEnded                 SupportAccessGrant[]                @relation("SupportAccessEnded")
+  formSignatures                     FormSignature[]                     @relation("FormSignatureSigner")
 
   @@index([subscriberAccountId])
 }
@@ -1287,6 +1288,12 @@ model FormTemplate {
   attachmentUrl       String?
   attachmentName      String?
   attachmentSize      Int?
+  // Parent e-signature on the attached PDF (plan 2026-12-02): boxes the admin
+  // placed, { fields: [{ id, page, x, y, w, h, kind, label, required, signer }] }
+  // with x/y/w/h as fractions of the page (top-left origin). null = not signable.
+  signLayout          Json?
+  // 1 = any one parent signs; 2 = both parents (signer 1 and signer 2 boxes).
+  signersRequired     Int                @default(1)
   dueDate             DateTime?
   // Owner. A template with no center is shared by every center of this
   // account only.
@@ -1315,9 +1322,40 @@ model FormSubmission {
   appliedToChild   Boolean           @default(false)
   appliedAt        DateTime?
   appliedById      String?
+  // E-signed PDF (storage/signed-forms, never public/) once every signer has
+  // signed; SHA-256 of the original and the signed file for the audit page.
+  signedPdfFile    String?
+  signedPdfSha256  String?
+  sourcePdfSha256  String?
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
   childPermissions ChildPermission[]
+  signatures       FormSignature[]
+}
+
+/// One parent's signature on a form submission, with what the audit page needs.
+model FormSignature {
+  id           String         @id @default(uuid())
+  submission   FormSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  submissionId String
+  // Kept if the account is later removed; the name and email stay on the record.
+  signer       User?          @relation("FormSignatureSigner", fields: [signerId], references: [id], onDelete: SetNull)
+  signerId     String?
+  signerOrder  Int            @default(1)
+  signedName   String
+  signerEmail  String
+  // DRAWN or TYPED; image is a PNG data URL of the signature.
+  method       String
+  image        String
+  // Values typed into this signer's boxes, by field id.
+  values       Json?
+  consentText  String
+  ipAddress    String?
+  userAgent    String?
+  signedAt     DateTime       @default(now())
+
+  @@unique([submissionId, signerOrder])
+  @@index([signerId])
 }
 
 // Form Renewals notes (client mockup 36-02): the admin's note on one child's

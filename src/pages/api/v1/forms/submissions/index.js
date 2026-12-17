@@ -2,6 +2,8 @@ import { getSession, hasAccessToCenter } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { buildParentLinkedChildWhere, getLinkedParentIds, isChildLinkedToParent, linkedParentAccountsInclude } from "@/lib/child-parent-links";
 import { buildCertification } from "@/lib/formCertification";
+import { signFormSubmission } from "@/lib/formSigningFlow";
+import { isSignable } from "@/lib/formSigning";
 import { accountOwnedWhere, ownsAccountDocument } from "@/lib/subscriberAccounts";
 
 export default async function handler(req, res) {
@@ -36,11 +38,13 @@ export default async function handler(req, res) {
         template: true,
         child: true,
         submittedBy: { select: { id: true, email: true, role: true, name: true } },
+        signatures: { select: { signerOrder: true, signedName: true, signerId: true, signedAt: true }, orderBy: { signerOrder: "asc" } },
       },
       orderBy: { createdAt: "desc" },
       take: 200,
     });
-    return res.status(200).json(subs);
+    // signedByMe: a two-parent form waits on the other parent, not this one.
+    return res.status(200).json(subs.map((sub) => ({ ...sub, signedByMe: sub.signatures.some((x) => x.signerId === user.id) })));
   }
 
   if (req.method === "POST") {
@@ -95,6 +99,11 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: "Check the certification and type your name to sign the form" });
       }
       stored = { ...(data && typeof data === "object" ? data : {}), certification };
+      // A form the center set up for signing is signed in the app.
+      if (isSignable(template)) {
+        const result = await signFormSubmission({ req, user, template, childId: childId || null, data: stored, expiresAt, signing: req.body?.signing });
+        return res.status(result.status).json(result.body);
+      }
     }
 
     const created = await prisma.formSubmission.create({

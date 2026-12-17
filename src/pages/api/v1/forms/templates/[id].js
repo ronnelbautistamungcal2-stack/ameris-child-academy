@@ -1,4 +1,5 @@
 import { getSession, hasAccessToCenter } from "@/lib/auth";
+import { normalizeSignLayout, normalizeSignersRequired } from "@/lib/formSigning";
 import {
   normalizeAssignmentType,
   normalizeStaffRoles,
@@ -47,7 +48,7 @@ export default async function handler(req, res) {
   if (req.method === "PUT" || req.method === "PATCH") {
     const existing = await prisma.formTemplate.findUnique({
       where: { id },
-      select: { id: true, assignmentType: true, staffRoles: true },
+      select: { id: true, assignmentType: true, staffRoles: true, attachmentUrl: true, signLayout: true, signersRequired: true },
     });
     if (!existing) return res.status(404).json({ error: "Form template not found" });
 
@@ -70,6 +71,8 @@ export default async function handler(req, res) {
       attachmentSize,
       dueDate,
       recipients,
+      signLayout,
+      signersRequired,
     } = req.body || {};
     const data = {};
     // Who it goes to (row 19); null = every family.
@@ -94,6 +97,13 @@ export default async function handler(req, res) {
     if (attachmentUrl !== undefined) data.attachmentUrl = attachmentUrl || null;
     if (attachmentName !== undefined) data.attachmentName = attachmentName || null;
     if (dueDate !== undefined) data.dueDate = parseDueDate(dueDate);
+    // Where parents sign on the attached PDF; cleared when the PDF goes away.
+    if (signersRequired !== undefined) data.signersRequired = normalizeSignersRequired(signersRequired);
+    if (signLayout !== undefined || signersRequired !== undefined || attachmentUrl !== undefined) {
+      const pdf = attachmentUrl !== undefined ? attachmentUrl : existing.attachmentUrl;
+      const layout = normalizeSignLayout(signLayout !== undefined ? signLayout : existing.signLayout, data.signersRequired ?? existing.signersRequired);
+      data.signLayout = pdf && /\.pdf$/i.test(pdf) && layout ? layout : Prisma.DbNull;
+    }
     if (attachmentSize !== undefined) {
       data.attachmentSize = Number.isFinite(Number(attachmentSize)) ? Number(attachmentSize) : null;
     }

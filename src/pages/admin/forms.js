@@ -300,7 +300,7 @@ export default function AdminForms() {
                     <div>
                       <div style={{ fontWeight: 800 }}>{s.template?.title || "Unknown Template"}</div>
                       <div style={{ fontSize: 12, color: "#6b7280", marginTop: 4 }}>
-                        Submitted by: {s.submittedBy?.name || s.submittedBy?.email || "—"} · Status: {s.status}
+                        Submitted by: {s.submittedBy?.name || s.submittedBy?.email || "—"} · Status: {s.status === "AWAITING_SIGNATURE" ? "Waiting for the second parent's signature" : s.status}
                         {s.child ? ` · Child: ${s.child.firstName} ${s.child.lastName || ""}` : ""}
                       </div>
                       <div style={{ fontSize: 11, color: "#9ca3af", marginTop: 2 }}>
@@ -308,6 +308,16 @@ export default function AdminForms() {
                       </div>
                     </div>
                     <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                      {s.signedPdfFile ? (
+                        <>
+                          <a href={`/api/v1/forms/submissions/${s.id}/signed-pdf`} target="_blank" rel="noreferrer" style={{ fontSize: 12, fontWeight: 800, color: "#1d4ed8" }}>
+                            Signed PDF
+                          </a>
+                          <a href={`/api/v1/forms/submissions/${s.id}/signed-pdf?download=1`} style={{ fontSize: 12, fontWeight: 700, color: "#6b7280" }}>
+                            Download
+                          </a>
+                        </>
+                      ) : null}
                       {s.appliedToChild ? (
                         <span style={{ fontSize: 11, padding: "3px 8px", borderRadius: 999, background: "#dcfce7", color: "#166534", fontWeight: 800, border: "1px solid #bbf7d0" }}>
                           Applied

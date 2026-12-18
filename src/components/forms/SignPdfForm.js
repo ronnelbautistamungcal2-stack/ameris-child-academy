@@ -1,4 +1,5 @@
 import PdfPages, { FIELD_STYLE, boxStyle } from "@/components/forms/PdfPages";
+import { prefillSignBoxes } from "@/lib/formCertification";
 import { useEffect, useRef, useState } from "react";
 
 // Parent: fill your boxes on the center's PDF and adopt a signature (drawn or
@@ -165,16 +166,33 @@ function trimmed(canvas) {
   return out.toDataURL("image/png");
 }
 
-export default function SignPdfForm({ pdfUrl, layout, signerOrder = 1, signersRequired = 1, defaultName, value, onChange }) {
+export default function SignPdfForm({ pdfUrl, layout, signerOrder = 1, signersRequired = 1, defaultName, profile, value, onChange }) {
   const values = value?.values || {};
   const signature = value?.signature || null;
   const setValue = (id, v) => onChange({ ...value, values: { ...values, [id]: v } });
+
+  // Autofill: boxes the center linked to the child's profile start filled in;
+  // the parent can change them. Only empty boxes are filled.
+  const mine = (layout?.fields || []).filter((f) => (f.signer || 1) === signerOrder);
+  const filled = profile ? prefillSignBoxes(mine, profile) : {};
+  const fillKey = JSON.stringify(filled);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  useEffect(() => {
+    const add = JSON.parse(fillKey);
+    const current = valueRef.current?.values || {};
+    const missing = Object.entries(add).filter(([id]) => current[id] === undefined || current[id] === "");
+    if (missing.length) onChange({ ...valueRef.current, values: { ...current, ...Object.fromEntries(missing) } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fillKey]);
+  const fromProfile = Object.keys(filled).length > 0;
 
   return (
     <div className="space-y-3">
       <p className="text-sm text-gray-700 dark:text-gray-300">
         Fill in the highlighted boxes on the form below and add your signature. The date fills in by itself.
         {signersRequired === 2 ? (signerOrder === 1 ? " Both parents sign this form: the other parent signs after you." : " The other parent has already signed.") : ""}
+        {fromProfile ? " Some boxes are filled in from your child's profile. Check them and fix anything that's wrong." : ""}
       </p>
       <SignaturePad defaultName={defaultName} adopted={Boolean(signature)} onAdopt={(sig) => onChange({ ...value, signature: sig })} />
       <div className="rounded-xl bg-gray-100 p-2 dark:bg-gray-900">

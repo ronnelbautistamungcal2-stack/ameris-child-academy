@@ -960,6 +960,7 @@ function FormModal({ row, scope, mode, onClose, onSubmitted }) {
                   signerOrder={signerOrder}
                   signersRequired={template.signersRequired}
                   defaultName={signedName}
+                  profile={profile}
                   value={signing}
                   onChange={setSigning}
                 />

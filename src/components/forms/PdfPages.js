@@ -18,6 +18,48 @@ function loadPdfJs() {
   return pdfjsPromise;
 }
 
+// Claude reads page images up to 2576 px on the long edge and 4784 tiles of
+// 28 px without resizing them, so pixel positions it returns match the image.
+const AI_MAX_EDGE = 2576;
+const AI_MAX_TILES = 4784;
+const aiFits = (w, h) => Math.ceil(w / 28) * 28 <= AI_MAX_EDGE && Math.ceil(h / 28) * 28 <= AI_MAX_EDGE && Math.ceil(w / 28) * Math.ceil(h / 28) <= AI_MAX_TILES;
+
+/**
+ * The pages of a PDF as images for "Find boxes with AI", with the exact
+ * positions of any fillable form fields: [{ page, width, height, image, widgets }].
+ */
+export async function renderPagesForDetection(url, maxPages = 10) {
+  const res = await fetch(url, { credentials: "same-origin" });
+  if (!res.ok) throw new Error("The PDF couldn't be opened.");
+  const pdfjs = await loadPdfJs();
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await res.arrayBuffer()), isEvalSupported: false }).promise;
+  const out = [];
+  for (let n = 1; n <= Math.min(doc.numPages, maxPages); n += 1) {
+    const page = await doc.getPage(n);
+    const base = page.getViewport({ scale: 1 });
+    let scale = Math.min(AI_MAX_EDGE / Math.max(base.width, base.height), Math.sqrt((AI_MAX_TILES * 784) / (base.width * base.height)));
+    while (scale > 0.2 && !aiFits(Math.floor(base.width * scale), Math.floor(base.height * scale))) scale *= 0.98;
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    const widgets = [];
+    for (const a of await page.getAnnotations()) {
+      if (a.subtype !== "Widget" || !Array.isArray(a.rect)) continue;
+      const [x1, y1, x2, y2] = viewport.convertToViewportRectangle(a.rect);
+      const type = a.fieldType === "Sig" ? "signature" : a.fieldType === "Btn" && a.checkBox ? "checkbox" : a.fieldType === "Tx" ? "text" : null;
+      if (!type) continue;
+      widgets.push({ name: a.alternativeText || a.fieldName || "", type, left: Math.min(x1, x2), top: Math.min(y1, y2), right: Math.max(x1, x2), bottom: Math.max(y1, y2) });
+    }
+    out.push({ page: n, width: canvas.width, height: canvas.height, image: canvas.toDataURL("image/jpeg", 0.85), widgets });
+  }
+  return { pages: out, totalPages: doc.numPages };
+}
+
 export default function PdfPages({ url, renderOverlay, maxWidth = 820, onLoaded }) {
   const [pages, setPages] = useState([]);
   const [error, setError] = useState("");

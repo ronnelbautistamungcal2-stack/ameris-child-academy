@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PROFILE_KEYS } from "@/lib/formCertification";
 
 // Parent e-signatures on a center's own PDF (plan 2026-12-02, built 2026-12-17).
 // The admin places boxes on the attached PDF once (FormTemplate.signLayout);
@@ -53,6 +54,8 @@ export function normalizeSignLayout(input, signersRequired = 1) {
       // Signatures, initials and dates are always required.
       required: kind === "TEXT" || kind === "CHECKBOX" ? Boolean(f.required) : true,
       signer: signers === 2 && Number(f.signer) === 2 ? 2 : 1,
+      // A text box can start with a detail from the child's profile (autofill).
+      ...(kind === "TEXT" && PROFILE_KEYS.includes(f.source) ? { source: f.source } : {}),
     });
   }
   return fields.length ? { fields } : null;

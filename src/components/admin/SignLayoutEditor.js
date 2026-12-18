@@ -1,9 +1,12 @@
-import PdfPages, { FIELD_STYLE, boxStyle } from "@/components/forms/PdfPages";
-import { useRef, useState } from "react";
+import PdfPages, { FIELD_STYLE, boxStyle, renderPagesForDetection } from "@/components/forms/PdfPages";
+import { PROFILE_FIELDS } from "@/lib/formCertification";
+import { useEffect, useRef, useState } from "react";
 
 // Admin: place the boxes parents fill and sign on the form's PDF (plan
 // 2026-12-02). Pick a box type, click the page to drop it, drag to move, drag
 // the corner to resize. Positions are saved as fractions of the page.
+// "Find boxes with AI" suggests the boxes from the blank form, and a text box
+// can be filled from the child's profile (form autofill).
 
 const DEFAULT_SIZE = {
   SIGNATURE: { w: 0.3, h: 0.05 },
@@ -15,6 +18,7 @@ const DEFAULT_SIZE = {
 const KINDS = Object.keys(DEFAULT_SIZE);
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const newId = () => `f${Math.random().toString(36).slice(2, 10)}`;
+const PROFILE_LABEL = Object.fromEntries(PROFILE_FIELDS.map((f) => [f.key, f.label]));
 
 export default function SignLayoutEditor({ pdfUrl, layout, signersRequired, onSave, onClose }) {
   const [fields, setFields] = useState(() => (layout?.fields || []).map((f) => ({ ...f })));
@@ -23,6 +27,47 @@ export default function SignLayoutEditor({ pdfUrl, layout, signersRequired, onSa
   const [signer, setSigner] = useState(1);
   const [selected, setSelected] = useState("");
   const drag = useRef(null);
+  const [aiEnabled, setAiEnabled] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiNote, setAiNote] = useState({ tone: "", text: "" });
+
+  useEffect(() => {
+    fetch("/api/v1/forms/detect-fields", { credentials: "same-origin" })
+      .then((r) => (r.ok ? r.json() : { enabled: false }))
+      .then((d) => setAiEnabled(Boolean(d?.enabled)))
+      .catch(() => setAiEnabled(false));
+  }, []);
+
+  async function findWithAi() {
+    if (fields.length && !window.confirm("Replace the boxes on this form with the AI's suggestions?")) return;
+    setAiBusy(true);
+    setAiNote({ tone: "", text: "Reading the form… this can take a minute." });
+    try {
+      const { pages, totalPages } = await renderPagesForDetection(pdfUrl);
+      const res = await fetch("/api/v1/forms/detect-fields", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pages }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "The AI couldn't read this form. Place the boxes by hand.");
+      const found = data.layout?.fields || [];
+      setFields(found.map((f) => ({ ...f })));
+      setSigners(data.signersRequired === 2 ? 2 : 1);
+      setSelected("");
+      const skipped = totalPages > pages.length ? ` Only the first ${pages.length} of ${totalPages} pages were read; add boxes on the rest by hand.` : "";
+      setAiNote(
+        found.length
+          ? { tone: "ok", text: `The AI suggested ${found.length} box${found.length === 1 ? "" : "es"}. Check each one: move, resize or delete as needed, and check which boxes fill from the profile. Then save.${skipped}` }
+          : { tone: "warn", text: `The AI didn't find any boxes for parents. Place them by hand.${skipped}` },
+      );
+    } catch (error) {
+      setAiNote({ tone: "warn", text: error?.message || "The AI couldn't read this form. Place the boxes by hand." });
+    } finally {
+      setAiBusy(false);
+    }
+  }
 
   const sel = fields.find((f) => f.id === selected);
   const patch = (id, change) => setFields((all) => all.map((f) => (f.id === id ? { ...f, ...change } : f)));
@@ -88,6 +133,15 @@ export default function SignLayoutEditor({ pdfUrl, layout, signersRequired, onSa
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "260px 1fr", minHeight: 0, flex: 1 }}>
           <aside style={{ borderRight: "1px solid #e5e7eb", padding: 16, overflowY: "auto", fontSize: 13, display: "grid", gap: 16, alignContent: "start" }}>
+            {aiEnabled ? (
+              <section>
+                <button type="button" onClick={findWithAi} disabled={aiBusy} style={{ ...btn("#0f766e", "#fff", "#0f766e", aiBusy), width: "100%" }}>
+                  {aiBusy ? "Reading the form…" : "Find boxes with AI"}
+                </button>
+                <p style={{ color: "#6b7280", marginTop: 6 }}>Only this blank form is sent to the AI, never a child&apos;s or family&apos;s information.</p>
+                {aiNote.text ? <p role="status" style={{ marginTop: 6, color: aiNote.tone === "warn" ? "#b45309" : aiNote.tone === "ok" ? "#047857" : "#374151" }}>{aiNote.text}</p> : null}
+              </section>
+            ) : null}
             <section>
               <div style={label}>Who signs</div>
               <label style={radio}><input type="radio" checked={signers === 1} onChange={() => changeSigners(1)} /> One parent</label>
@@ -109,7 +163,7 @@ export default function SignLayoutEditor({ pdfUrl, layout, signersRequired, onSa
                   <label style={radio}><input type="radio" checked={signer === 2} onChange={() => setSigner(2)} /> Parent 2</label>
                 </div>
               ) : null}
-              <p style={{ color: "#6b7280", marginTop: 8 }}>Click the page where the box goes. Drag a box to move it; drag its corner to resize. Dates fill in by themselves when the parent signs.</p>
+              <p style={{ color: "#6b7280", marginTop: 8 }}>Click the page where the box goes. Drag a box to move it; drag its corner to resize. Dates fill in by themselves when the parent signs. A text box can start with a detail from the child&apos;s profile; the parent can still change it.</p>
             </section>
             {sel ? (
               <section style={{ borderTop: "1px solid #e5e7eb", paddingTop: 12, display: "grid", gap: 8 }}>
@@ -118,6 +172,17 @@ export default function SignLayoutEditor({ pdfUrl, layout, signersRequired, onSa
                   Label shown to parents
                   <input value={sel.label || ""} maxLength={80} onChange={(e) => patch(sel.id, { label: e.target.value })} aria-label="Box label" style={input} />
                 </label>
+                {sel.kind === "TEXT" ? (
+                  <label>
+                    Fill from the child&apos;s profile
+                    <select value={sel.source || ""} onChange={(e) => patch(sel.id, { source: e.target.value || undefined })} aria-label="Fill from the child's profile" style={input}>
+                      <option value="">Nothing: the parent types it</option>
+                      {PROFILE_FIELDS.map((f) => (
+                        <option key={f.key} value={f.key}>{f.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                ) : null}
                 {sel.kind === "TEXT" || sel.kind === "CHECKBOX" ? (
                   <label style={radio}><input type="checkbox" checked={!!sel.required} onChange={(e) => patch(sel.id, { required: e.target.checked })} /> Required</label>
                 ) : null}
@@ -161,7 +226,7 @@ export default function SignLayoutEditor({ pdfUrl, layout, signersRequired, onSa
                         onClick={(e) => e.stopPropagation()}
                         style={{ ...boxStyle(f), border: `2px solid ${color}`, background: `${color}22`, outline: selected === f.id ? `2px dashed ${color}` : "none", outlineOffset: 2, cursor: "move", fontSize: 10, color, fontWeight: 700, overflow: "hidden", whiteSpace: "nowrap", padding: "0 2px", touchAction: "none" }}
                       >
-                        {f.kind === "CHECKBOX" ? "" : `${f.label || FIELD_STYLE[f.kind].label}${signers === 2 ? ` · P${f.signer || 1}` : ""}`}
+                        {f.kind === "CHECKBOX" ? "" : `${f.label || FIELD_STYLE[f.kind].label}${f.source ? ` ← ${PROFILE_LABEL[f.source] || "profile"}` : ""}${signers === 2 ? ` · P${f.signer || 1}` : ""}`}
                         <span onPointerDown={(e) => startDrag(e, f, "resize")} style={{ position: "absolute", right: -1, bottom: -1, width: 9, height: 9, background: color, cursor: "nwse-resize" }} />
                       </div>
                     );
